@@ -6,8 +6,11 @@ export interface Mesh {
 }
 
 export type UpAxis = 'Y' | 'Z';
+/** Habitación para SketchUp o pieza para imprimir en 3D. */
+export type Mode = 'room' | 'piece';
 
 export interface Options {
+  mode: Mode;
   /** Tope de caras: SketchUp se vuelve lento con mallas grandes. */
   maxFaces: number;
   /** Corrección de escala, por ejemplo a partir de una medida real. */
@@ -20,16 +23,26 @@ export interface Options {
   align: boolean;
   /** Diagonal mínima en metros de una pieza suelta para conservarla. */
   minFragment: number;
+  /** Solo piezas: tres puntos de la mesa en coordenadas del archivo, o null si no se marcó. */
+  base: number[] | null;
+  /** Solo piezas: milímetros que se cortan desde la base, para dejarla plana. */
+  baseCut: number;
 }
 
 export const DEFAULT_OPTIONS: Options = {
+  mode: 'room',
   maxFaces: 30_000,
   scale: 1,
   cutHeight: null,
   upAxis: 'Y',
   align: true,
   minFragment: 0.3,
+  base: null,
+  baseCut: 0,
 };
+
+export const defaultOptions = (mode: Mode): Options =>
+  mode === 'room' ? DEFAULT_OPTIONS : { ...DEFAULT_OPTIONS, mode, maxFaces: 100_000 };
 
 /** Error cuyo mensaje está pensado para mostrarse en pantalla. */
 export class ScanError extends Error {}

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { PLYLoader } from 'three/addons/loaders/PLYLoader.js';
 import { ScanError, type Mesh } from './mesh';
 
@@ -10,8 +11,8 @@ const MAX_TEXTURE = 2048;
 
 export async function loadScan(file: Blob, filename: string): Promise<THREE.Object3D> {
   const extension = filename.split('.').pop()!.toLowerCase();
-  if (!['glb', 'obj', 'ply'].includes(extension)) {
-    throw new ScanError('Ese formato no se puede leer. Exportá el escaneo como GLB (recomendado), OBJ o PLY.');
+  if (!['glb', 'obj', 'ply', 'stl'].includes(extension)) {
+    throw new ScanError('Ese formato no se puede leer. Exportá el escaneo como GLB (recomendado), OBJ, PLY o STL.');
   }
   let object: THREE.Object3D;
   try {
@@ -27,6 +28,11 @@ export async function loadScan(file: Blob, filename: string): Promise<THREE.Obje
 async function parse(file: Blob, extension: string): Promise<THREE.Object3D> {
   if (extension === 'obj') return new OBJLoader().parse(await file.text());
   const data = await file.arrayBuffer();
+  if (extension === 'stl') {
+    const geometry = new STLLoader().parse(data);
+    geometry.scale(0.001, 0.001, 0.001); // STL no guarda unidades; lo habitual son milímetros
+    return new THREE.Mesh(geometry, new THREE.MeshLambertMaterial());
+  }
   if (extension === 'ply') {
     const geometry = new PLYLoader().parse(data);
     if (!geometry.index) {

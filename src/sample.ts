@@ -70,3 +70,38 @@ export function sampleRoom({ step = 0.04, noise = 0.004, angle = 23 } = {}): Mes
     triangles: new Uint32Array(triangles),
   };
 }
+
+/**
+ * Perilla estriada de 40 mm de diámetro y 25 mm de alto escaneada sobre una mesa: una superficie
+ * abierta por debajo, con ruido e inclinada 12°, como la que entrega la fotogrametría.
+ */
+export function samplePiece({ cells = 240, noise = 0.00005 } = {}): Mesh {
+  const positions: number[] = [];
+  const triangles: number[] = [];
+  let seed = 7;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const cos = Math.cos((12 * Math.PI) / 180);
+  const sin = Math.sin((12 * Math.PI) / 180);
+  for (let j = 0; j <= cells; j++) {
+    for (let i = 0; i <= cells; i++) {
+      const x = (i / cells - 0.5) * 0.08;
+      const y = (j / cells - 0.5) * 0.08;
+      const radius = Math.hypot(x, y);
+      const edge = 0.0192 + 0.0008 * Math.cos(Math.atan2(y, x) * 12);
+      const top = radius < 0.008 ? 0.025 : 0.018;
+      const z = (radius < edge ? top : 0) + random() * noise;
+      positions.push(x, z * cos + y * sin, z * sin - y * cos);
+    }
+  }
+  for (let j = 0; j < cells; j++) {
+    for (let i = 0; i < cells; i++) {
+      const a = j * (cells + 1) + i;
+      triangles.push(a, a + 1, a + cells + 2, a, a + cells + 2, a + cells + 1);
+    }
+  }
+  return {
+    positions: new Float32Array(positions),
+    colors: new Float32Array(positions.length).fill(0.7),
+    triangles: new Uint32Array(triangles),
+  };
+}

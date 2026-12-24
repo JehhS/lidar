@@ -1,7 +1,10 @@
-# Escaneo LiDAR a SketchUp
+# Escaneo 3D a SketchUp o a la impresora
 
-Página web de uso personal que abre un escaneo hecho con el LiDAR del iPhone, lo muestra en 3D, lo
-limpia y lo exporta a SketchUp de escritorio (`.dae`) en metros y con pocas caras.
+Página web de uso personal que abre un escaneo hecho con el iPhone, lo muestra en 3D, lo limpia y lo
+exporta: las habitaciones a SketchUp de escritorio (`.dae`, en metros y con pocas caras) y las piezas a
+impresión 3D (`.stl`, en milímetros y como sólido cerrado).
+
+Publicada en https://jehhs.github.io/lidar/ con cada cambio en `main`.
 
 Todo ocurre en el navegador: no hay servidor y los escaneos no salen del dispositivo.
 
@@ -11,7 +14,7 @@ Safari en iPhone no da acceso al LiDAR a las páginas web (no implementa WebXR),
 de iOS tampoco. El escaneo se hace con una app nativa que exporte una malla (por ejemplo Scaniverse, en
 modo Mesh) y acá se importa el GLB, OBJ o PLY. Una app propia necesitaría una Mac con Xcode.
 
-## Qué hace con la malla
+## Qué hace con una habitación
 
 1. Pasa a Z arriba, aplica la corrección de escala y endereza las paredes con los ejes.
 2. Pone el piso en cero (la altura con más superficie horizontal, no el punto más bajo).
@@ -19,6 +22,15 @@ modo Mesh) y acá se importa el GLB, OBJ o PLY. Una app propia necesitaría una 
 4. Simplifica con meshoptimizer, cuidando esquinas y cambios de color.
 5. Exporta COLLADA con hasta 24 materiales de color. Las texturas no se exportan; para tenerlas,
    SketchUp también puede importar el GLB original.
+
+## Qué hace con una pieza
+
+El LiDAR tiene cerca de 1 cm de error, así que las piezas se escanean con fotos (fotogrametría).
+
+1. Nivela la pieza con tres puntos marcados sobre la mesa y pasa a milímetros.
+2. Tapa los huecos. Si la superficie tiene errores que impiden cerrarla, la reconstruye con meshoptimizer.
+3. Corta la base con manifold-3d, que garantiza un sólido válido, y conserva la parte más grande.
+4. Exporta STL binario apoyado en la cama.
 
 ## Desarrollo
 

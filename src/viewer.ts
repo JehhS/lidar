@@ -3,8 +3,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 /** Visor con los ejes de SketchUp: Z arriba, X rojo, Y verde, Z azul. Dibuja solo cuando algo cambia. */
 export class Viewer {
-  /** Avisa la distancia medida en metros, o null si la medición está incompleta. */
-  onMeasure: (distance: number | null) => void = () => {};
+  /** Avisa cada vez que cambian los puntos marcados sobre el modelo. */
+  onPick: (points: THREE.Vector3[]) => void = () => {};
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
@@ -14,7 +14,7 @@ export class Viewer {
   private readonly marks = new THREE.Group();
   private content: THREE.Object3D | null = null;
   private points: THREE.Vector3[] = [];
-  private measuring = false;
+  private pickCount = 0;
   private seeThrough = true;
   private pending = false;
 
@@ -34,21 +34,23 @@ export class Viewer {
     this.listenForTaps();
   }
 
-  show(object: THREE.Object3D, reframe: boolean) {
+  /** @param cell lado de cada cuadro de la grilla, en unidades del objeto */
+  show(object: THREE.Object3D, reframe: boolean, cell: number) {
     if (this.content) this.scene.remove(this.content);
     this.content = object;
     this.scene.add(object);
     this.applySides();
-    this.clearMeasure();
+    this.clearPoints();
     const box = new THREE.Box3().setFromObject(object);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
-    const extent = Math.max(size.x, size.y, size.z, 0.01);
+    const extent = Math.max(size.x, size.y, size.z, cell / 100);
 
     this.helpers.clear();
-    const grid = new THREE.GridHelper(Math.ceil(extent * 2), Math.min(Math.ceil(extent * 2), 100), '#b4bab6', '#d3d8d5');
+    const divisions = Math.ceil((extent * 2) / cell);
+    const grid = new THREE.GridHelper(divisions * cell, Math.min(divisions, 100), '#b4bab6', '#d3d8d5');
     grid.rotation.x = Math.PI / 2;
-    grid.position.set(Math.round(center.x), Math.round(center.y), box.min.z - 0.01);
+    grid.position.set(Math.round(center.x / cell) * cell, Math.round(center.y / cell) * cell, box.min.z - extent / 500);
     const axes = new THREE.AxesHelper(extent);
     axes.position.set(box.min.x, box.min.y, box.min.z);
     this.helpers.add(grid, axes);
@@ -71,10 +73,11 @@ export class Viewer {
     this.render();
   }
 
-  setMeasuring(enabled: boolean) {
-    this.measuring = enabled;
-    this.renderer.domElement.style.cursor = enabled ? 'crosshair' : '';
-    this.clearMeasure();
+  /** Permite marcar hasta esa cantidad de puntos; 0 lo desactiva. */
+  setPicking(count: number) {
+    this.pickCount = count;
+    this.renderer.domElement.style.cursor = count ? 'crosshair' : '';
+    this.clearPoints();
   }
 
   private applySides() {
@@ -87,10 +90,10 @@ export class Viewer {
     });
   }
 
-  private clearMeasure() {
+  private clearPoints() {
     this.points = [];
     this.marks.clear();
-    this.onMeasure(null);
+    this.onPick([]);
     this.render();
   }
 
@@ -100,7 +103,7 @@ export class Viewer {
     let start: PointerEvent | null = null;
     canvas.addEventListener('pointerdown', (event) => (start = event.isPrimary ? event : null));
     canvas.addEventListener('pointerup', (event) => {
-      if (this.measuring && start && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 6) {
+      if (this.pickCount && start && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 6) {
         this.addPoint(event);
       }
       start = null;
@@ -118,7 +121,7 @@ export class Viewer {
     raycaster.setFromCamera(pointer, this.camera);
     const hit = raycaster.intersectObject(this.content, true)[0];
     if (!hit) return;
-    if (this.points.length === 2) this.clearMeasure();
+    if (this.points.length === this.pickCount) this.clearPoints();
     this.points.push(hit.point);
     const radius = this.camera.position.distanceTo(hit.point) * 0.008;
     const material = new THREE.MeshBasicMaterial({ color: '#d6451b', depthTest: false });
@@ -126,16 +129,16 @@ export class Viewer {
     dot.position.copy(hit.point);
     dot.renderOrder = 1;
     this.marks.add(dot);
-    if (this.points.length === 2) {
+    if (this.points.length > 1) {
       const line = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(this.points),
+        new THREE.BufferGeometry().setFromPoints(this.points.slice(-2)),
         new THREE.LineBasicMaterial({ color: '#d6451b', depthTest: false }),
       );
       line.renderOrder = 1;
       this.marks.add(line);
-      this.onMeasure(this.points[0].distanceTo(this.points[1]));
     }
     this.render();
+    this.onPick([...this.points]);
   }
 
   private resize() {

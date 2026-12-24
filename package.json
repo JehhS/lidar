@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
+    "manifold-3d": "^4.0.0",
     "meshoptimizer": "^1.3.0",
     "three": "^0.188.0"
   },

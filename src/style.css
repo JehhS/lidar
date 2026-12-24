@@ -84,3 +84,13 @@ details label { display: block; margin: .5rem 0 .25rem; }
   #workspace { grid-template: 50dvh 1fr / 1fr; }
   aside { border-left: 0; border-top: 1px solid var(--line); padding-bottom: max(1.5rem, env(safe-area-inset-bottom)); }
 }
+
+[data-mode='room'] .for-piece, [data-mode='piece'] .for-room { display: none !important; }
+.group { display: grid; gap: .5rem; }
+#base-value { font-weight: 600; }
+#reset-base { justify-self: start; }
+#home .segmented { background: #e3e8e5; margin-bottom: 1rem; }
+#home legend { font-weight: 600; margin-bottom: .5rem; float: left; grid-column: 1 / -1; }
+#home .segmented span { padding: .6rem .5rem; min-height: 44px; }
+#home legend { padding: .25rem .5rem 0; }
+#home ol + .hint { margin-top: .75rem; }

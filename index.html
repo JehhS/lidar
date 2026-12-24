@@ -3,26 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Escaneo a SketchUp</title>
+  <title>Escaneo LiDAR y 3D</title>
 </head>
 <body data-view="home">
   <main id="home">
-    <h1>De tu escaneo LiDAR a SketchUp</h1>
-    <p class="lead">Abrí el archivo que exportó tu iPhone, revisalo en 3D y descargalo a escala real y liviano. Nada sale de este dispositivo.</p>
+    <h1>De tu iPhone a SketchUp o a la impresora 3D</h1>
+    <p class="lead">Abrí el escaneo que exportó tu iPhone, revisalo en 3D y descargalo listo para usar. Nada sale de este dispositivo.</p>
+    <fieldset class="segmented">
+      <legend>Qué escaneaste</legend>
+      <label><input type="radio" name="mode" value="room" checked><span>Habitación, para SketchUp</span></label>
+      <label><input type="radio" name="mode" value="piece"><span>Pieza, para imprimir</span></label>
+    </fieldset>
     <div class="start">
       <label class="button primary" for="file">Abrir escaneo</label>
       <input id="file" type="file" class="visually-hidden">
       <button id="sample" class="button" type="button">Probar con un ejemplo</button>
     </div>
-    <p class="hint">GLB (recomendado), OBJ o PLY. También podés arrastrarlo a esta página.</p>
+    <p class="hint">GLB (recomendado), OBJ, PLY o STL. También podés arrastrarlo a esta página.</p>
 
     <section id="library" hidden>
       <h2>Guardados en este navegador</h2>
       <ul id="scans"></ul>
     </section>
 
-    <section>
-      <h2>Cómo escanear con el iPhone</h2>
+    <section class="for-room">
+      <h2>Cómo escanear una habitación</h2>
       <ol>
         <li><strong>Prepará el lugar.</strong> Prendé todas las luces, abrí las puertas interiores y tapá los espejos: el LiDAR no lee bien vidrios ni reflejos.</li>
         <li><strong>Escaneá como malla.</strong> En Scaniverse u otra app con LiDAR elegí el modo Mesh, no Splat. Hacé una habitación por vez.</li>
@@ -30,6 +35,18 @@
         <li><strong>Medí una pared</strong> con cinta métrica. Te sirve para corregir la escala acá.</li>
         <li><strong>Exportá como GLB</strong> y pasalo a la computadora por iCloud Drive, Google Drive o mail.</li>
       </ol>
+    </section>
+
+    <section class="for-piece">
+      <h2>Cómo escanear una pieza</h2>
+      <ol>
+        <li><strong>Usá fotos, no LiDAR.</strong> El LiDAR del iPhone tiene cerca de 1 cm de error. Elegí el modo de fotos de una app de escaneo (fotogrametría), por ejemplo Photo Scan de KIRI Engine.</li>
+        <li><strong>Prepará la pieza.</strong> Si brilla o es transparente, matizala con talco o cinta de papel. Apoyala sobre papel de diario: el dibujo ayuda a la app a ubicarse.</li>
+        <li><strong>Dale vueltas</strong> a tres alturas, con luz pareja, sin moverla y con la pieza ocupando casi toda la foto.</li>
+        <li><strong>Medí un lado</strong> con calibre. Sin eso la escala no es confiable.</li>
+        <li><strong>Exportá la malla</strong> como GLB, OBJ, PLY o STL y abrila acá.</li>
+      </ol>
+      <p class="hint">Sirve para copiar formas. Si la pieza tiene que encajar o llevar rosca, conviene dibujarla con medidas y usar el escaneo solo de guía.</p>
     </section>
   </main>
 
@@ -42,19 +59,30 @@
         <dl>
           <div><dt>Medidas</dt><dd id="size">–</dd></div>
           <div><dt>Caras</dt><dd id="faces">–</dd></div>
+          <div class="for-piece"><dt>Volumen</dt><dd id="volume">–</dd></div>
+          <div class="for-piece"><dt>Sólido</dt><dd id="solid">–</dd></div>
         </dl>
+        <p id="discarded" class="hint for-piece" role="status" hidden>El escaneo tiene partes separadas y solo quedó la más grande. Si falta algo, volvé a escanear la pieza entera.</p>
       </header>
 
       <fieldset class="segmented">
         <legend class="visually-hidden">Qué ver</legend>
-        <label><input type="radio" name="view" value="model" checked><span>Para SketchUp</span></label>
+        <label><input type="radio" name="view" value="model" checked><span id="model-label">Para SketchUp</span></label>
         <label><input type="radio" name="view" value="original"><span>Original</span></label>
       </fieldset>
 
       <section>
         <label class="range" for="max-faces">Detalle <output id="max-faces-value"></output></label>
         <input id="max-faces" type="range" min="5000" max="150000" step="5000">
-        <p class="hint">Más caras, más detalle y más lento en SketchUp. Empezá con 30.000.</p>
+        <p class="hint for-room">Más caras, más detalle y más lento en SketchUp. Empezá con 30.000.</p>
+        <div class="group for-piece">
+          <label class="check"><input id="pick-base" type="checkbox"> Marcar la mesa para apoyar la pieza</label>
+          <p id="base-value" aria-live="polite" hidden>Tocá tres puntos separados de la mesa (0 de 3)</p>
+          <button id="reset-base" class="link" type="button" hidden>Olvidar la mesa marcada</button>
+          <label class="range" for="base-cut">Cortar la base <output id="base-cut-value"></output></label>
+          <input id="base-cut" type="range" min="0" max="20" step="0.5" value="0">
+        </div>
+        <div class="group for-room">
         <label class="check"><input id="cut" type="checkbox"> Quitar el techo</label>
         <div id="cut-row" hidden>
           <label class="range" for="cut-height">Cortar a <output id="cut-value"></output></label>
@@ -63,6 +91,7 @@
         <label class="check"><input id="align" type="checkbox"> Enderezar paredes con los ejes</label>
         <label class="check"><input id="fragments" type="checkbox"> Quitar pedazos sueltos</label>
         <label class="check"><input id="see-through" type="checkbox" checked> Ver a través de las paredes</label>
+        </div>
       </section>
 
       <section>
@@ -70,7 +99,7 @@
         <div id="measure-panel" hidden>
           <p id="measure-value" aria-live="polite">Tocá dos puntos del modelo</p>
           <form id="calibrate" hidden novalidate>
-            <label for="real">Medida real en metros</label>
+            <label id="real-label" for="real">Medida real en metros</label>
             <div class="row"><input id="real" inputmode="decimal" autocomplete="off" placeholder="3,42"><button class="button" type="submit">Corregir</button></div>
           </form>
         </div>
@@ -86,12 +115,21 @@
       <section class="export">
         <button id="export" class="button primary" type="button" disabled>Descargar para SketchUp</button>
         <div id="next-steps" hidden>
+          <div class="for-piece">
+            <p><strong>En el laminador</strong> (Bambu Studio, Cura, PrusaSlicer):</p>
+            <ol>
+              <li>Abrí el STL y confirmá que las medidas estén en milímetros.</li>
+              <li>Imprimí primero una prueba chica o rápida para controlar el tamaño.</li>
+            </ol>
+          </div>
+          <div class="for-room">
           <p><strong>En SketchUp:</strong></p>
           <ol>
             <li>Archivo → Importar, tipo COLLADA (.dae). En Opciones activá la fusión de caras coplanares.</li>
             <li>Bloqueá el escaneo y ponelo en su propia etiqueta.</li>
             <li>Dibujá paredes y pisos encima, usándolo de guía. No edites la malla.</li>
           </ol>
+          </div>
         </div>
       </section>
     </aside>
