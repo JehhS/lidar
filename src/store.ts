@@ -1,4 +1,5 @@
 import type { Options } from './mesh';
+import type { Room } from './room';
 
 export interface StoredScan {
   id: string;
@@ -6,6 +7,8 @@ export interface StoredScan {
   filename: string;
   file: Blob;
   options: Options;
+  /** Habitación con las correcciones hechas a mano, y los ajustes con los que se detectó. */
+  room?: { key: string; value: Room };
   createdAt: number;
 }
 

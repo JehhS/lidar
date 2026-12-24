@@ -92,7 +92,7 @@ aside dt { color: var(--muted); }
 aside dd { white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
 #discarded { margin-top: .75rem; }
 aside section, .group { display: grid; gap: .25rem; }
-.segmented { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: var(--radius); background: #e6ebe7; }
+.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 4px; border-radius: var(--radius); background: #e6ebe7; }
 .segmented label { position: relative; }
 .segmented input { position: absolute; inset: 0; opacity: 0; margin: 0; }
 .segmented span { display: grid; place-items: center; min-height: 44px; border-radius: 10px; font-size: .9375rem; font-weight: 600; color: var(--muted); cursor: pointer; }
@@ -110,6 +110,15 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border: 3px s
 .check input:checked { background: var(--accent); }
 .check input:checked::before { transform: translateX(20px); }
 .check:has(:disabled) { opacity: .5; cursor: default; }
+#workspace[data-mode='room']:not([data-view='model']) #mesh-options, #workspace:not([data-view='room']) #detected { display: none; }
+#workspace[data-view='room'] #faces-row { display: none; }
+#next-steps[data-format='skp'] .for-dae, #next-steps[data-format='dae'] .for-skp { display: none; }
+.segmented:has(:disabled) input:disabled + span { opacity: .45; cursor: default; }
+#detected h2 { font-size: 1rem; }
+#elements { display: grid; gap: .5rem; margin: .75rem 0; list-style: none; }
+#elements li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; }
+#elements select { min-height: 44px; }
+#elements .link { font-variant-numeric: tabular-nums; font-size: .9375rem; text-align: right; }
 #measure-value, #base-value { padding: .625rem .875rem; border-radius: 10px; background: var(--tint); color: var(--accent-dark); font-weight: 600; font-variant-numeric: tabular-nums; }
 #calibrate { margin: .75rem 0 .25rem; }
 #reset-base { justify-self: start; }

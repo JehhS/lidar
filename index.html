@@ -46,7 +46,7 @@
         <li><strong>Escaneá como malla.</strong> En Scaniverse u otra app con LiDAR elegí el modo Mesh, no Splat. Hacé una habitación por vez.</li>
         <li><strong>Movete despacio.</strong> Recorré el perímetro apuntando hacia adentro. Pasá por pisos, esquinas y encuentros con el techo, y terminá donde empezaste.</li>
         <li><strong>Medí una pared</strong> con cinta métrica. Te sirve para corregir la escala acá.</li>
-        <li><strong>Exportá como GLB</strong>, guardalo en Archivos y abrilo acá desde el iPhone para verlo completo.</li>
+        <li><strong>Exportá como GLB</strong>, guardalo en Archivos y abrilo acá. La página reconoce paredes, aberturas y muebles, y arma el archivo de SketchUp.</li>
       </ol>
     </section>
 
@@ -74,7 +74,7 @@
         <h1 id="scan-name"></h1>
         <dl>
           <div><dt>Medidas</dt><dd id="size">–</dd></div>
-          <div><dt>Caras</dt><dd id="faces">–</dd></div>
+          <div id="faces-row"><dt>Caras</dt><dd id="faces">–</dd></div>
           <div class="for-piece"><dt>Volumen</dt><dd id="volume">–</dd></div>
           <div class="for-piece"><dt>Sólido</dt><dd id="solid">–</dd></div>
         </dl>
@@ -83,11 +83,20 @@
 
       <fieldset class="segmented">
         <legend class="visually-hidden">Qué ver</legend>
-        <label><input type="radio" name="view" value="original"><span>Completo</span></label>
+        <label class="for-room"><input id="view-room" type="radio" name="view" value="room"><span>Limpio</span></label>
+        <label><input type="radio" name="view" value="original"><span>Escaneo</span></label>
         <label><input type="radio" name="view" value="model" checked><span id="model-label">Para SketchUp</span></label>
       </fieldset>
 
-      <section>
+      <p id="room-error" class="hint for-room" role="status" hidden></p>
+      <section id="detected" class="for-room">
+        <h2>Lo que reconocí</h2>
+        <p id="walls" class="hint"></p>
+        <ul id="elements"></ul>
+        <p class="hint">Tocá las medidas para ubicar cada elemento. Si alguno está mal, cambiale el tipo o quitalo.</p>
+      </section>
+
+      <section id="mesh-options">
         <label class="range" for="max-faces">Detalle <output id="max-faces-value"></output></label>
         <input id="max-faces" type="range" min="5000" max="150000" step="5000">
         <p class="hint for-room">Más caras, más detalle y más lento en SketchUp. Empezá con 30.000.</p>
@@ -106,11 +115,11 @@
         </div>
         <label class="check"><span>Enderezar paredes con los ejes</span><input id="align" type="checkbox" role="switch"></label>
         <label class="check"><span>Quitar pedazos sueltos</span><input id="fragments" type="checkbox" role="switch"></label>
-        <label class="check"><span>Ver a través de las paredes</span><input id="see-through" type="checkbox" checked role="switch"></label>
         </div>
       </section>
 
       <section>
+        <label class="check for-room"><span>Ver a través de las paredes</span><input id="see-through" type="checkbox" checked role="switch"></label>
         <label class="check"><span>Medir y corregir la escala</span><input id="measure" type="checkbox" role="switch"></label>
         <div id="measure-panel" hidden>
           <p id="measure-value" aria-live="polite">Tocá dos puntos del modelo</p>
@@ -137,13 +146,23 @@
             </ol>
           </div>
           <div class="for-room">
-          <p><strong>Seguí en la computadora.</strong> La app de SketchUp para iPhone solo abre archivos .skp, no este .dae.</p>
+          <div class="for-skp">
+          <p><strong>Listo para SketchUp.</strong> El .skp se abre en el iPhone para verlo y en la computadora para editarlo.</p>
+          <ol>
+            <li>Abre sin techo ni las paredes del frente. Se prenden desde Etiquetas.</li>
+            <li>Cada pared y cada mueble es un grupo: doble clic para editarlo.</li>
+            <li>Controlá dos o tres medidas con cinta. El espesor de las paredes, 15 cm, es supuesto.</li>
+          </ol>
+          </div>
+          <div class="for-dae">
+          <p><strong>Seguí en la computadora.</strong> La app de SketchUp para iPhone no abre archivos .dae.</p>
           <ol>
             <li>Pasá el .dae a la computadora por iCloud Drive, Google Drive o mail.</li>
             <li>En SketchUp: Archivo → Importar, tipo COLLADA (.dae). En Opciones activá la fusión de caras coplanares.</li>
             <li>Bloqueá el escaneo y ponelo en su propia etiqueta.</li>
             <li>Dibujá paredes y pisos encima, usándolo de guía. No edites la malla.</li>
           </ol>
+          </div>
           </div>
         </div>
 

@@ -17,6 +17,7 @@ export class Viewer {
   private pickCount = 0;
   private seeThrough = true;
   private pending = false;
+  private outline: THREE.Box3Helper | null = null;
   private readonly center = new THREE.Vector3();
   private radius = 1;
 
@@ -44,6 +45,7 @@ export class Viewer {
     if (this.content) this.scene.remove(this.content);
     this.content = object;
     this.scene.add(object);
+    this.highlight(null);
     this.applySides();
     this.clearPoints();
     const box = cell ? new THREE.Box3().setFromObject(object) : mainBox(object);
@@ -66,7 +68,7 @@ export class Viewer {
       this.camera.near = extent / 200;
       this.camera.far = extent * 50;
       this.center.copy(center);
-      this.radius = size.length() / 2;
+      this.radius = (size.length() / 2) * (cell === 1 ? 1.1 : 0.9);
       this.controls.target.copy(center);
       this.camera.position.copy(center).add(new THREE.Vector3(-0.75, -1.1, 0.95));
       this.fit();
@@ -81,7 +83,7 @@ export class Viewer {
     const half = Math.atan(vertical * Math.min(1, this.camera.aspect));
     const direction = this.camera.position.clone().sub(this.controls.target).normalize();
     this.controls.target.copy(this.center);
-    this.camera.position.copy(this.center).addScaledVector(direction, (this.radius * 0.9) / Math.sin(half));
+    this.camera.position.copy(this.center).addScaledVector(direction, this.radius / Math.sin(half));
     this.controls.update();
     this.render();
   }
@@ -98,6 +100,28 @@ export class Viewer {
     this.pickCount = count;
     this.renderer.domElement.style.cursor = count ? 'crosshair' : '';
     this.clearPoints();
+  }
+
+  /** Pinta un elemento de naranja para ubicarlo; null lo quita. */
+  highlight(name: string | null) {
+    if (this.outline) this.scene.remove(this.outline);
+    const target = name ? this.content?.getObjectByName(name) : undefined;
+    this.outline = target ? new THREE.Box3Helper(new THREE.Box3().setFromObject(target).expandByScalar(0.03), '#d6451b') : null;
+    if (this.outline) {
+      (this.outline.material as THREE.LineBasicMaterial).depthTest = false;
+      this.scene.add(this.outline);
+    }
+    this.render();
+  }
+
+  /** En la habitación limpia, oculta las paredes y el techo que quedan entre la cámara y el interior. */
+  private hideObstacles() {
+    for (const child of this.content?.children ?? []) {
+      const outward: THREE.Vector3 | undefined = child.userData.outward;
+      if (!outward) continue;
+      const center = new THREE.Box3().setFromObject(child, false).getCenter(new THREE.Vector3());
+      child.visible = !this.seeThrough || this.camera.position.clone().sub(center).dot(outward) < 0;
+    }
   }
 
   private applySides() {
@@ -139,7 +163,8 @@ export class Viewer {
     );
     const raycaster = new THREE.Raycaster();
     raycaster.setFromCamera(pointer, this.camera);
-    const hit = raycaster.intersectObject(this.content, true)[0];
+    const hit = raycaster.intersectObjects(this.content.children.length ? this.content.children.filter((c) => c.visible) : [this.content], true)
+      .find(({ object }) => object instanceof THREE.Mesh);
     if (!hit) return;
     if (this.points.length === this.pickCount) this.clearPoints();
     this.points.push(hit.point);
@@ -177,6 +202,7 @@ export class Viewer {
     this.pending = true;
     requestAnimationFrame(() => {
       this.pending = false;
+      this.hideObstacles();
       this.renderer.render(this.scene, this.camera);
     });
   }

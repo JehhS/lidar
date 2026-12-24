@@ -1,7 +1,7 @@
 # Escaneo 3D a SketchUp o a la impresora
 
 Página web de uso personal que abre un escaneo hecho con el iPhone, lo muestra en 3D, lo limpia y lo
-exporta: las habitaciones a SketchUp de escritorio (`.dae`, en metros y con pocas caras) y las piezas a
+exporta: las habitaciones a SketchUp (`.skp` limpio o malla `.dae`) y las piezas a
 impresión 3D (`.stl`, en milímetros y como sólido cerrado).
 
 Publicada en https://jehhs.github.io/lidar/ con cada cambio en `main`.
@@ -42,3 +42,14 @@ npm run dev     # servidor local, accesible también desde el celular en la mism
 npm test
 npm run build   # genera dist/index.html, un único archivo que se abre con doble clic
 ```
+
+## Habitación limpia (.skp)
+
+En modo habitación, además de la malla, la página arma un modelo limpio y lo descarga como `.skp`. Todo se
+calcula en el navegador, sin servidor ni servicios de IA.
+
+- `src/room.ts` reconoce contorno, plano del techo, aberturas y muebles a partir de la malla alineada.
+- `src/parts.ts` los convierte en cuerpos cerrados con nombre y etiqueta; `src/plan.ts` los dibuja y
+  `src/skp.ts` los escribe con [OpenSKP](https://github.com/iamahsanmehmood/openskp) (formato 2021 o posterior).
+
+Límites: una habitación por escaneo, paredes en ángulo recto, un solo plano de techo y espesor de pared supuesto (15 cm).

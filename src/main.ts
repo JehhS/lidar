@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import './style.css';
 import { extractMesh, loadScan, toObject } from './load';
 import { bounds, DEFAULT_OPTIONS, defaultOptions, faceCount, ScanError, type Mesh, type Mode, type Options, type UpAxis } from './mesh';
+import { roomObject } from './plan';
+import { ceilingAt, wallEnds, type FurnitureKind, type OpeningKind, type Room } from './room';
 import { samplePiece, sampleRoom } from './sample';
 import { deleteScan, listScans, saveScan, type StoredScan } from './store';
 import { Viewer } from './viewer';
@@ -38,6 +40,10 @@ class Processor {
     return (await this.request((id) => ({ type: 'process', id, options }))) as Response & Model;
   }
 
+  async exportRoom(room: Room): Promise<string | ArrayBuffer> {
+    return ((await this.request((id) => ({ type: 'skp', id, room }))) as { file: string | ArrayBuffer }).file;
+  }
+
   async export(name: string): Promise<string | ArrayBuffer> {
     return ((await this.request((id) => ({ type: 'export', id, name }))) as { file: string | ArrayBuffer }).file;
   }
@@ -68,6 +74,11 @@ interface Session {
   /** Ausente en el ejemplo, que no se guarda. */
   stored?: StoredScan;
   model?: THREE.Object3D;
+  /** Solo habitaciones: lo que se reconoció, con las correcciones hechas a mano. */
+  room?: Room;
+  edited?: { key: string; value: Room };
+  /** Medidas del modelo procesado, ya con su unidad. */
+  size?: string;
   /** Caras del modelo procesado. */
   faces?: number;
   /** Solo piezas: lleva puntos del modelo de vuelta a coordenadas del archivo. */
@@ -106,14 +117,13 @@ async function openScan(name: string, mode: Mode, load: () => Promise<THREE.Obje
     if (stored) await remember(stored);
     session?.processor.close();
     session = {
-      name, original, originalFaces, stored,
+      name, original, originalFaces, stored, edited: stored?.room,
       options: { ...defaultOptions(mode), ...stored?.options },
       processor: new Processor(scan),
     };
     document.body.dataset.view = 'model';
     $('workspace').dataset.mode = mode;
-    $('export').textContent = mode === 'piece' ? 'Descargar STL para imprimir' : 'Descargar para SketchUp';
-    $('model-label').textContent = mode === 'piece' ? 'Para imprimir' : 'Para SketchUp';
+    $('model-label').textContent = mode === 'piece' ? 'Para imprimir' : 'Malla';
     $('next-steps').hidden = true;
     $('scan-name').textContent = name;
     viewer ??= createViewer();
@@ -123,6 +133,10 @@ async function openScan(name: string, mode: Mode, load: () => Promise<THREE.Obje
     selectView(mode === 'room' ? 'original' : 'model');
     if (mode === 'room') showCurrent();
     await update(true);
+    if (session?.original === original && session.room && currentView() === 'original') {
+      selectView('room');
+      showCurrent();
+    }
   } catch (error) {
     setBusy(null);
     showError(error);
@@ -149,15 +163,26 @@ async function update(reframe = false) {
       const current: Session = session;
       setBusy('Preparando el modelo…');
       try {
-        const { mesh, solid } = await current.processor.process(current.options);
+        const { mesh, solid, room, roomError } = await current.processor.process(current.options);
         if (current !== session) {
           reframe = true;
           continue;
         }
         const { size } = bounds(mesh.positions);
+        if (current.options.mode === 'room') {
+          const saved = current.edited;
+          current.room = saved?.key === roomKey(current.options) ? saved.value : room;
+          $('room-error').hidden = !roomError;
+          $('room-error').textContent = roomError ?? '';
+          input('view-room').disabled = !room;
+          if (!room && currentView() === 'room') {
+            selectView('original');
+            showCurrent();
+          }
+          describeRoom();
+        }
         current.faces = faceCount(mesh);
-        describeFaces();
-        $('size').textContent = solid
+        current.size = solid
           ? `${size.map((v) => number(v, 1)).join(' × ')} mm`
           : `${size.map((v) => number(v, 2)).join(' × ')} m`;
         if (solid) {
@@ -167,9 +192,11 @@ async function update(reframe = false) {
           const [a, b, c, d, e, f, g, h, i, j, k, l] = solid.transform;
           current.toFile = new THREE.Matrix4().set(a, b, c, d, e, f, g, h, i, j, k, l, 0, 0, 0, 1).invert();
         }
+        describeFaces();
         current.model = toObject(mesh);
         $('error').hidden = true;
         if (currentView() === 'model') viewer!.show(current.model, reframe, solid ? 10 : 1);
+        if (currentView() === 'room') viewer!.show(roomObject(current.room!), reframe, 1);
         reframe = false;
       } catch (error) {
         if (current === session) showError(error);
@@ -218,19 +245,87 @@ function setBase(points: THREE.Vector3[]) {
   changeOptions({ base: points.flatMap((p) => p.clone().applyMatrix4(toFile).toArray()) }, true);
 }
 
-const currentView = () => document.querySelector<HTMLInputElement>('input[name=view]:checked')!.value;
+type View = 'room' | 'model' | 'original';
+const currentView = () => document.querySelector<HTMLInputElement>('input[name=view]:checked')!.value as View;
 
-function selectView(view: 'model' | 'original') {
+function selectView(view: View) {
+  $('workspace').dataset.view = view;
   document.querySelector<HTMLInputElement>(`input[name=view][value=${view}]`)!.checked = true;
   for (const id of ['measure', 'pick-base']) {
     input(id).checked = false;
   }
   togglePicking();
   describeFaces();
+  const mesh = view === 'model' || !session?.room;
+  $('export').textContent = isPiece() ? 'Descargar STL para imprimir' : mesh ? 'Descargar malla (.dae)' : 'Descargar para SketchUp';
+}
+
+/** Los ajustes que cambian lo que se reconoce; si son otros, las correcciones guardadas ya no valen. */
+const roomKey = ({ scale, upAxis }: Options) => `${scale}|${upAxis}`;
+
+const OPENING_LABELS: Record<OpeningKind, string> = { puerta: 'Puerta', ventana: 'Ventana', espejo: 'Espejo', hueco: 'Vano' };
+const FURNITURE_LABELS: Record<Exclude<FurnitureKind, 'hoja'>, string> = {
+  cama: 'Cama', ropero: 'Ropero', mesa: 'Mesa', silla: 'Silla', mueble: 'Otro (caja)',
+};
+
+/** Lista de lo reconocido, para corregir el tipo o quitar lo que sobra. */
+function describeRoom() {
+  if (!session?.room) return $('elements').replaceChildren();
+  const { room } = session;
+  const row = (name: string, detail: string, kinds: Record<string, string> | null, kind: string, change: (kind: string | null) => void) => {
+    const item = document.createElement('li');
+    const text = Object.assign(document.createElement('button'), { type: 'button', className: 'link', textContent: detail });
+    text.setAttribute('aria-label', `Ubicar ${detail}`);
+    text.onclick = () => viewer!.highlight(name);
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', `Tipo de elemento de ${detail}`);
+    select.append(...Object.entries({ ...(kinds ?? { [kind]: 'Hoja de puerta' }), '': 'Quitar' })
+      .map(([value, label]) => new Option(label, value, false, value === kind)));
+    select.onchange = () => change(select.value || null);
+    select.onfocus = () => viewer!.highlight(name);
+    item.append(select, text);
+    return item;
+  };
+  const replace = <T extends { kind: string }>(list: T[], index: number, kind: string | null) =>
+    list.flatMap((entry, k) => (k !== index ? [entry] : kind ? [{ ...entry, kind }] : []));
+  $('elements').replaceChildren(
+    ...room.openings.map((o, k) => row(`opening-${k}`, `${number(o.to - o.from, 2)} × ${number(o.top - o.bottom, 2)} m`, OPENING_LABELS, o.kind,
+      (kind) => editRoom({ ...room, openings: replace(room.openings, k, kind) }))),
+    ...room.furniture.map((f, k) => row(`furniture-${k}`,
+      `${number(f.max[0] - f.min[0], 2)} × ${number(f.max[1] - f.min[1], 2)} × ${number(f.top, 2)} m`,
+      f.kind === 'hoja' ? null : FURNITURE_LABELS, f.kind,
+      (kind) => editRoom({ ...room, furniture: replace(room.furniture, k, kind) }))),
+  );
+  const walls = room.outline.map((_, k) => {
+    const [a, b] = wallEnds(room.outline, k);
+    return number(Math.hypot(b[0] - a[0], b[1] - a[1]), 2);
+  });
+  $('walls').textContent = `Paredes: ${walls.join(' · ')} m${room.ceilingSeen ? '' : '. No se escaneó el techo: la altura es aproximada'}`;
+}
+
+function editRoom(room: Room) {
+  if (!session) return;
+  session.room = room;
+  session.edited = { key: roomKey(session.options), value: room };
+  if (session.stored) {
+    session.stored = { ...session.stored, room: session.edited };
+    void remember(session.stored);
+  }
+  describeRoom();
+  viewer!.show(roomObject(room), false, 1);
 }
 
 function describeFaces() {
   if (!session) return;
+  const { room } = session;
+  if (currentView() === 'room' && room) {
+    const heights = room.outline.map((point) => ceilingAt(room.ceiling, point));
+    const [low, high] = [Math.min(...heights), Math.max(...heights)].map((v) => number(v, 2));
+    const sides = [0, 1].map((axis) => number(Math.max(...room.outline.map((point) => point[axis])), 2));
+    $('size').textContent = `${sides.join(' × ')} m, alto ${low === high ? low : `${low} a ${high}`} m`;
+  } else {
+    $('size').textContent = session.size ?? '–';
+  }
   const total = number(session.originalFaces);
   $('faces').textContent = currentView() === 'original' ? total : `${number(session.faces ?? 0)} de ${total}`;
 }
@@ -241,6 +336,8 @@ function showCurrent() {
   if (currentView() === 'original') {
     session.original.rotation.x = session.options.upAxis === 'Y' ? Math.PI / 2 : 0;
     viewer!.show(session.original, true, 0);
+  } else if (currentView() === 'room') {
+    if (session.room) viewer!.show(roomObject(session.room), true, 1);
   } else if (session.model) {
     viewer!.show(session.model, true, isPiece() ? 10 : 1);
   }
@@ -304,9 +401,6 @@ function changeOptions(changes: Partial<Options> = {}, reframe = false) {
   }
   if (currentView() === 'original' && previousAxis !== session.options.upAxis) {
     showCurrent();
-  } else if (currentView() === 'original') {
-    selectView('model'); // el escaneo completo no cambia con los ajustes
-    reframe = true;
   }
   void update(reframe);
 }
@@ -326,11 +420,13 @@ async function importFile(file: File) {
 
 async function exportModel() {
   if (!session) return;
-  const { name, processor } = session;
-  const [extension, type] = isPiece() ? ['stl', 'model/stl'] : ['dae', 'model/vnd.collada+xml'];
+  const { name, processor, room } = session;
+  const clean = room && currentView() !== 'model';
+  const [extension, type] = isPiece() ? ['stl', 'model/stl'] : clean ? ['skp', 'application/vnd.sketchup.skp'] : ['dae', 'model/vnd.collada+xml'];
+  $('next-steps').dataset.format = extension;
   setBusy('Generando el archivo…');
   try {
-    const url = URL.createObjectURL(new Blob([await processor.export(name)], { type }));
+    const url = URL.createObjectURL(new Blob([clean ? await processor.exportRoom(room) : await processor.export(name)], { type }));
     const link = Object.assign(document.createElement('a'), { href: url, download: `${name}.${extension}` });
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -408,7 +504,7 @@ for (const id of ['max-faces', 'cut-height', 'base-cut', 'cut', 'align', 'fragme
 for (const radio of document.querySelectorAll<HTMLInputElement>('input[name=view]')) {
   radio.addEventListener('change', () => {
     if (!session) return;
-    selectView(radio.value as 'model' | 'original');
+    selectView(radio.value as View);
     showCurrent();
   });
 }
@@ -416,7 +512,7 @@ input('see-through').addEventListener('change', () => viewer?.setSeeThrough(inpu
 for (const [id, other] of [['measure', 'pick-base'], ['pick-base', 'measure']]) {
   input(id).addEventListener('change', () => {
     if (input(id).checked && currentView() === 'original') {
-      selectView('model'); // se mide sobre el modelo que se descarga
+      selectView(session?.room ? 'room' : 'model'); // se mide sobre el modelo que se descarga
       showCurrent();
       input(id).checked = true;
     }
