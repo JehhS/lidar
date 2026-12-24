@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Escaneo a SketchUp</title>
+</head>
+<body data-view="home">
+  <main id="home">
+    <h1>De tu escaneo LiDAR a SketchUp</h1>
+    <p class="lead">Abrí el archivo que exportó tu iPhone, revisalo en 3D y descargalo a escala real y liviano. Nada sale de este dispositivo.</p>
+    <div class="start">
+      <label class="button primary" for="file">Abrir escaneo</label>
+      <input id="file" type="file" class="visually-hidden">
+      <button id="sample" class="button" type="button">Probar con un ejemplo</button>
+    </div>
+    <p class="hint">GLB (recomendado), OBJ o PLY. También podés arrastrarlo a esta página.</p>
+
+    <section id="library" hidden>
+      <h2>Guardados en este navegador</h2>
+      <ul id="scans"></ul>
+    </section>
+
+    <section>
+      <h2>Cómo escanear con el iPhone</h2>
+      <ol>
+        <li><strong>Prepará el lugar.</strong> Prendé todas las luces, abrí las puertas interiores y tapá los espejos: el LiDAR no lee bien vidrios ni reflejos.</li>
+        <li><strong>Escaneá como malla.</strong> En Scaniverse u otra app con LiDAR elegí el modo Mesh, no Splat. Hacé una habitación por vez.</li>
+        <li><strong>Movete despacio.</strong> Recorré el perímetro apuntando hacia adentro. Pasá por pisos, esquinas y encuentros con el techo, y terminá donde empezaste.</li>
+        <li><strong>Medí una pared</strong> con cinta métrica. Te sirve para corregir la escala acá.</li>
+        <li><strong>Exportá como GLB</strong> y pasalo a la computadora por iCloud Drive, Google Drive o mail.</li>
+      </ol>
+    </section>
+  </main>
+
+  <main id="workspace">
+    <div id="canvas"></div>
+    <aside>
+      <header>
+        <button id="back" class="link" type="button">← Escaneos</button>
+        <h1 id="scan-name"></h1>
+        <dl>
+          <div><dt>Medidas</dt><dd id="size">–</dd></div>
+          <div><dt>Caras</dt><dd id="faces">–</dd></div>
+        </dl>
+      </header>
+
+      <fieldset class="segmented">
+        <legend class="visually-hidden">Qué ver</legend>
+        <label><input type="radio" name="view" value="model" checked><span>Para SketchUp</span></label>
+        <label><input type="radio" name="view" value="original"><span>Original</span></label>
+      </fieldset>
+
+      <section>
+        <label class="range" for="max-faces">Detalle <output id="max-faces-value"></output></label>
+        <input id="max-faces" type="range" min="5000" max="150000" step="5000">
+        <p class="hint">Más caras, más detalle y más lento en SketchUp. Empezá con 30.000.</p>
+        <label class="check"><input id="cut" type="checkbox"> Quitar el techo</label>
+        <div id="cut-row" hidden>
+          <label class="range" for="cut-height">Cortar a <output id="cut-value"></output></label>
+          <input id="cut-height" type="range" min="0.5" max="5" step="0.05" value="2.2">
+        </div>
+        <label class="check"><input id="align" type="checkbox"> Enderezar paredes con los ejes</label>
+        <label class="check"><input id="fragments" type="checkbox"> Quitar pedazos sueltos</label>
+        <label class="check"><input id="see-through" type="checkbox" checked> Ver a través de las paredes</label>
+      </section>
+
+      <section>
+        <label class="check"><input id="measure" type="checkbox"> Medir y corregir la escala</label>
+        <div id="measure-panel" hidden>
+          <p id="measure-value" aria-live="polite">Tocá dos puntos del modelo</p>
+          <form id="calibrate" hidden novalidate>
+            <label for="real">Medida real en metros</label>
+            <div class="row"><input id="real" inputmode="decimal" autocomplete="off" placeholder="3,42"><button class="button" type="submit">Corregir</button></div>
+          </form>
+        </div>
+        <p class="hint">Escala: <span id="scale"></span> <button id="reset-scale" class="link" type="button" hidden>Deshacer</button></p>
+      </section>
+
+      <details>
+        <summary>El modelo aparece acostado</summary>
+        <label for="up-axis">Eje vertical del archivo</label>
+        <select id="up-axis"><option value="Y">Y (lo habitual)</option><option value="Z">Z</option></select>
+      </details>
+
+      <section class="export">
+        <button id="export" class="button primary" type="button" disabled>Descargar para SketchUp</button>
+        <div id="next-steps" hidden>
+          <p><strong>En SketchUp:</strong></p>
+          <ol>
+            <li>Archivo → Importar, tipo COLLADA (.dae). En Opciones activá la fusión de caras coplanares.</li>
+            <li>Bloqueá el escaneo y ponelo en su propia etiqueta.</li>
+            <li>Dibujá paredes y pisos encima, usándolo de guía. No edites la malla.</li>
+          </ol>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <div id="busy" role="status" hidden><span class="spinner"></span><span id="busy-text"></span></div>
+  <div id="error" role="alert" hidden><span id="error-text"></span><button id="close-error" class="link" type="button">Cerrar</button></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
