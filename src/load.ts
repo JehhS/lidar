@@ -11,6 +11,9 @@ const MAX_TEXTURE = 2048;
 
 export async function loadScan(file: Blob, filename: string): Promise<THREE.Object3D> {
   const extension = filename.split('.').pop()!.toLowerCase();
+  if (['dae', 'skp'].includes(extension)) {
+    throw new ScanError(`Los .${extension} se abren en SketchUp, no acá. Para volver a editar el escaneo, abrí el GLB original que exportó la app de escaneo.`);
+  }
   if (!['glb', 'obj', 'ply', 'stl'].includes(extension)) {
     throw new ScanError('Ese formato no se puede leer. Exportá el escaneo como GLB (recomendado), OBJ, PLY o STL.');
   }
