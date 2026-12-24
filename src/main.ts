@@ -300,6 +300,7 @@ async function exportModel() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     $('next-steps').hidden = false;
+    $('next-steps').scrollIntoView({ block: 'nearest' });
   } catch (error) {
     showError(error);
   } finally {
@@ -324,7 +325,7 @@ async function showLibrary() {
     });
     open.append(title, detail);
     open.onclick = () => openScan(scan.name, scan.options.mode ?? 'room', () => loadScan(scan.file, scan.filename), scan);
-    const remove = Object.assign(document.createElement('button'), { className: 'link', type: 'button', textContent: 'Borrar' });
+    const remove = Object.assign(document.createElement('button'), { className: 'button small', type: 'button', textContent: 'Borrar' });
     remove.setAttribute('aria-label', `Borrar ${scan.name}`);
     remove.onclick = async () => {
       if (!confirm(`¿Borrar «${scan.name}» de este navegador?`)) return;

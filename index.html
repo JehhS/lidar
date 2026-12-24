@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
+  <meta name="theme-color" content="#f3f5f2">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Escaneo LiDAR y 3D</title>
 </head>
@@ -9,17 +10,29 @@
   <main id="home">
     <h1>De tu iPhone a SketchUp o a la impresora 3D</h1>
     <p class="lead">Abrí el escaneo que exportó tu iPhone, revisalo en 3D y descargalo listo para usar. Nada sale de este dispositivo.</p>
-    <fieldset class="segmented">
-      <legend>Qué escaneaste</legend>
-      <label><input type="radio" name="mode" value="room" checked><span>Habitación, para SketchUp</span></label>
-      <label><input type="radio" name="mode" value="piece"><span>Pieza, para imprimir</span></label>
+    <fieldset class="modes">
+      <legend>¿Qué escaneaste?</legend>
+      <label>
+        <input type="radio" name="mode" value="room" checked>
+        <span class="mode">
+          <svg viewBox="0 0 120 84" aria-hidden="true"><path class="l" d="M60 6 14 29v30l46-23z"/><path class="m" d="m60 6 46 23v30L60 36z"/><path class="d" d="M60 36 14 59l46 23 46-23z"/><path class="w" d="m73 21 18 9v13l-18-9z"/><path class="a" d="m37 55 13-6.500 17 8.500-13 6.500z"/><path class="b" d="M37 55v7l17 8.500v-7z"/><path class="c" d="M54 63.500v7L67 64v-7z"/></svg>
+          <strong>Una habitación</strong><small>para SketchUp</small>
+        </span>
+      </label>
+      <label>
+        <input type="radio" name="mode" value="piece">
+        <span class="mode">
+          <svg viewBox="0 0 120 84" aria-hidden="true"><path class="d" d="M60 34 14 57l46 23 46-23z"/><path class="b" d="M32 38v18c0 7 12.500 13 28 13s28-6 28-13V38z"/><ellipse class="a" cx="60" cy="38" rx="28" ry="13"/><path class="c" d="M47 18v19c0 3.500 6 6 13 6s13-2.500 13-6V18z"/><ellipse class="a" cx="60" cy="18" rx="13" ry="6"/></svg>
+          <strong>Una pieza</strong><small>para imprimir en 3D</small>
+        </span>
+      </label>
     </fieldset>
     <div class="start">
-      <label class="button primary" for="file">Abrir escaneo</label>
       <input id="file" type="file" class="visually-hidden">
+      <label class="button primary" for="file">Abrir escaneo</label>
       <button id="sample" class="button" type="button">Probar con un ejemplo</button>
     </div>
-    <p class="hint">GLB (recomendado), OBJ, PLY o STL. También podés arrastrarlo a esta página.</p>
+    <p class="hint">GLB, OBJ, PLY o STL. En la computadora podés arrastrar el archivo acá.</p>
 
     <section id="library" hidden>
       <h2>Guardados en este navegador</h2>
@@ -54,7 +67,7 @@
     <div id="canvas"></div>
     <aside>
       <header>
-        <button id="back" class="link" type="button">← Escaneos</button>
+        <button id="back" class="button small" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>Escaneos</button>
         <h1 id="scan-name"></h1>
         <dl>
           <div><dt>Medidas</dt><dd id="size">–</dd></div>
@@ -76,26 +89,26 @@
         <input id="max-faces" type="range" min="5000" max="150000" step="5000">
         <p class="hint for-room">Más caras, más detalle y más lento en SketchUp. Empezá con 30.000.</p>
         <div class="group for-piece">
-          <label class="check"><input id="pick-base" type="checkbox"> Marcar la mesa para apoyar la pieza</label>
+          <label class="check"><span>Marcar la mesa para apoyar la pieza</span><input id="pick-base" type="checkbox" role="switch"></label>
           <p id="base-value" aria-live="polite" hidden>Tocá tres puntos separados de la mesa (0 de 3)</p>
           <button id="reset-base" class="link" type="button" hidden>Olvidar la mesa marcada</button>
           <label class="range" for="base-cut">Cortar la base <output id="base-cut-value"></output></label>
           <input id="base-cut" type="range" min="0" max="20" step="0.5" value="0">
         </div>
         <div class="group for-room">
-        <label class="check"><input id="cut" type="checkbox"> Quitar el techo</label>
+        <label class="check"><span>Quitar el techo</span><input id="cut" type="checkbox" role="switch"></label>
         <div id="cut-row" hidden>
           <label class="range" for="cut-height">Cortar a <output id="cut-value"></output></label>
           <input id="cut-height" type="range" min="0.5" max="5" step="0.05" value="2.2">
         </div>
-        <label class="check"><input id="align" type="checkbox"> Enderezar paredes con los ejes</label>
-        <label class="check"><input id="fragments" type="checkbox"> Quitar pedazos sueltos</label>
-        <label class="check"><input id="see-through" type="checkbox" checked> Ver a través de las paredes</label>
+        <label class="check"><span>Enderezar paredes con los ejes</span><input id="align" type="checkbox" role="switch"></label>
+        <label class="check"><span>Quitar pedazos sueltos</span><input id="fragments" type="checkbox" role="switch"></label>
+        <label class="check"><span>Ver a través de las paredes</span><input id="see-through" type="checkbox" checked role="switch"></label>
         </div>
       </section>
 
       <section>
-        <label class="check"><input id="measure" type="checkbox"> Medir y corregir la escala</label>
+        <label class="check"><span>Medir y corregir la escala</span><input id="measure" type="checkbox" role="switch"></label>
         <div id="measure-panel" hidden>
           <p id="measure-value" aria-live="polite">Tocá dos puntos del modelo</p>
           <form id="calibrate" hidden novalidate>
@@ -112,8 +125,6 @@
         <select id="up-axis"><option value="Y">Y (lo habitual)</option><option value="Z">Z</option></select>
       </details>
 
-      <section class="export">
-        <button id="export" class="button primary" type="button" disabled>Descargar para SketchUp</button>
         <div id="next-steps" hidden>
           <div class="for-piece">
             <p><strong>En el laminador</strong> (Bambu Studio, Cura, PrusaSlicer):</p>
@@ -131,6 +142,9 @@
           </ol>
           </div>
         </div>
+
+      <section class="export">
+        <button id="export" class="button primary" type="button" disabled>Descargar para SketchUp</button>
       </section>
     </aside>
   </main>
