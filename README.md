@@ -25,7 +25,8 @@ modo Mesh) y acá se importa el GLB, OBJ o PLY. Una app propia necesitaría una 
 
 ## Qué hace con una pieza
 
-El LiDAR tiene cerca de 1 cm de error, así que las piezas se escanean con fotos (fotogrametría).
+El LiDAR solo no alcanza para detalles finos (±1 cm medido en un iPhone 12 Pro; no hay datos publicados del
+17 Pro, que es el que se usa acá), así que las piezas se escanean con fotos, idealmente con Object Capture.
 
 1. Nivela la pieza con tres puntos marcados sobre la mesa y pasa a milímetros.
 2. Tapa los huecos. Si la superficie tiene errores que impiden cerrarla, la reconstruye con meshoptimizer.
