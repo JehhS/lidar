@@ -1,6 +1,6 @@
 import { buildScene, checkIntegrity, parseSkp } from 'openskp';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_OPTIONS } from '../src/mesh';
+import { DEFAULT_OPTIONS, type Mesh } from '../src/mesh';
 import { buildParts, prismFaces } from '../src/parts';
 import { ceilingAt, detectRoom, type Room } from '../src/room';
 import { sampleRoom } from '../src/sample';
@@ -15,13 +15,72 @@ const lShaped: Room = {
   openings: [
     { kind: 'puerta', wall: 0, from: 0, to: 0.8, bottom: 0, top: 2 },
     { kind: 'ventana', wall: 5, from: 1, to: 2.2, bottom: 0.9, top: 2 },
+    { kind: 'porton', wall: 2, from: 0.1, to: 1.9, bottom: 0, top: 2.4, transom: 1.9, leaf: [0.4, 0.1, 0.1] },
     { kind: 'espejo', wall: 4, from: 1, to: 1.5, bottom: 0.7, top: 1.8 },
   ],
-  furniture: (['cama', 'ropero', 'mesa', 'silla', 'mueble', 'hoja'] as const).map((kind, k) => ({
-    kind, min: [0.2 + k * 0.4, 0.5], max: [0.25 + k * 0.4, 1.3], bottom: 0, top: 0.7, color: [0.5, 0.5, 0.5],
+  furniture: (['cama', 'ropero', 'mesa', 'silla', 'mueble', 'hoja', 'banqueta', 'heladera', 'termotanque', 'auto', 'entrepiso', 'banera', 'inodoro', 'bidet', 'vanitory'] as const).map((kind, k) => ({
+    kind, min: [0.2 + k * 0.2, 0.5], max: [0.25 + k * 0.2, 1.3], bottom: 0, top: 0.7, color: [0.5, 0.5, 0.5],
   })),
   colors: { wall: [0.9, 0.9, 0.9], floor: [0.6, 0.5, 0.4], ceiling: [1, 1, 1] },
 };
+
+type P3 = [number, number, number];
+/** Junta cuadriláteros de colores en una malla con Y hacia arriba, como la de un escaneo. */
+function scan(quads: { at: P3; u: P3; v: P3; color: P3 }[]): Mesh {
+  const positions = quads.flatMap(({ at, u, v }) => [[0, 0], [1, 0], [1, 1], [0, 1]]
+    .flatMap(([s, t]) => { const [x, y, z] = at.map((a, k) => a + u[k] * s + v[k] * t); return [x, z, -y]; }));
+  return {
+    positions: Float32Array.from(positions),
+    colors: Float32Array.from(quads.flatMap(({ color }) => [color, color, color, color].flat())),
+    triangles: Uint32Array.from(quads.flatMap((_, k) => [0, 1, 2, 0, 2, 3].map((i) => k * 4 + i))),
+  };
+}
+const WHITE: P3 = [0.8, 0.8, 0.8];
+const WOOD: P3 = [0.4, 0.15, 0.08];
+/** Piso o techo; hacia abajo si `down`. */
+const slab = (x0: number, x1: number, y0: number, y1: number, z: number, down = false, color = WHITE) =>
+  (down ? { at: [x0, y0, z], u: [0, y1 - y0, 0], v: [x1 - x0, 0, 0], color } : { at: [x0, y0, z], u: [x1 - x0, 0, 0], v: [0, y1 - y0, 0], color }) as { at: P3; u: P3; v: P3; color: P3 };
+/** Pared de (x0, y0) a (x1, y1) que mira hacia la izquierda de ese recorrido. */
+const wall = (x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, color = WHITE) =>
+  ({ at: [x1, y1, z0], u: [x0 - x1, y0 - y1, 0], v: [0, 0, z1 - z0], color }) as { at: P3; u: P3; v: P3; color: P3 };
+
+describe('aberturas y ambientes difíciles', () => {
+  it('reconoce una puerta cerrada por su color y un espejo por lo que refleja', () => {
+    const room = detectRoom(scan([
+      slab(0, 2, 0, 3, 0), slab(0, 2, 0, 3, 2.6, true),
+      wall(0, 0, 0.3, 0, 0, 2.6), wall(0.3, 0, 1.1, 0, 0, 2, WOOD), wall(0.3, 0, 1.1, 0, 2, 2.6), wall(1.1, 0, 2, 0, 0, 2.6),
+      wall(2, 0, 2, 1, 0, 2.6), wall(2, 1, 2, 2, 0, 1), wall(2, 1, 2, 2, 2, 2.6), wall(2, 2, 2, 3, 0, 2.6),
+      wall(2, 3, 0, 3, 0, 2.6), wall(0, 3, 0, 0, 0, 2.6),
+      { at: [4, 0.6, 0.8], u: [0, 1.8, 0], v: [0, 0, 1.4], color: WHITE }, // la pared de enfrente, reflejada
+    ]), DEFAULT_OPTIONS);
+    expect(room.openings.map((o) => o.kind).sort()).toEqual(['espejo', 'puerta']);
+    const door = room.openings.find((o) => o.kind === 'puerta')!;
+    expect(door.leaf).toBeDefined();
+    expect(door.to - door.from).toBeCloseTo(0.8, 0.9);
+    expect(Math.abs(door.top - 2)).toBeLessThan(0.08);
+  });
+
+  it('sigue la habitación por debajo de un entrepiso', () => {
+    const room = detectRoom(scan([
+      slab(0, 8, 0, 2.5, 0), slab(2.5, 8, 0, 2.5, 3.2, true), slab(0, 2.5, 0, 2.5, 2.1, true, WOOD),
+      wall(2.5, 2.5, 2.5, 0, 2.1, 3.2), // cortina que cierra el entrepiso
+      wall(0, 0, 8, 0, 0, 2.1), wall(2.5, 0, 8, 0, 2.1, 3.2), wall(8, 0, 8, 2.5, 0, 3.2),
+      wall(8, 2.5, 0, 2.5, 0, 2.1), wall(8, 2.5, 2.5, 2.5, 2.1, 3.2), wall(0, 2.5, 0, 0, 0, 2.1),
+    ]), DEFAULT_OPTIONS);
+    const sizes = [0, 1].map((axis) => Math.max(...room.outline.map((p) => p[axis]))).sort();
+    [2.5, 8].forEach((size, k) => expect(Math.abs(sizes[k] - size)).toBeLessThan(0.08));
+    const loft = room.furniture.find((f) => f.kind === 'entrepiso');
+    expect(loft && Math.abs(loft.bottom - 2.1)).toBeLessThan(0.05);
+  });
+
+  it('no confunde un sector sin escanear con un vano', () => {
+    const room = detectRoom(scan([
+      slab(0, 4, 0, 3, 0), slab(0, 4, 0, 3, 2.6, true), wall(0, 0, 4, 0, 0, 2.6), wall(4, 0, 4, 3, 0, 2.6),
+      wall(4, 3, 0, 3, 0, 2.6), wall(0, 3, 0, 2, 0, 2.6), wall(0, 2, 0, 1.2, 2, 2.6), wall(0, 1.2, 0, 0, 0, 2.6),
+    ]), DEFAULT_OPTIONS);
+    expect(room.openings).toEqual([]);
+  });
+});
 
 describe('detectRoom', () => {
   it('mide paredes, techo y muebles de la habitación de ejemplo', () => {
@@ -31,7 +90,7 @@ describe('detectRoom', () => {
     size.sort().forEach((v, k) => expect(Math.abs(v - [3, 4][k])).toBeLessThan(0.03));
     expect(Math.abs(ceilingAt(room.ceiling, [1, 1]) - 2.5)).toBeLessThan(0.02);
     expect(room.openings).toEqual([]);
-    expect(room.furniture.map((f) => f.kind).sort()).toEqual(['cama', 'mesa']);
+    expect(room.furniture.map((f) => f.kind).sort()).toEqual(['cama', 'mueble']); // la mesa de ejemplo es un bloque cerrado
   });
 
   it('respeta la corrección de escala', () => {

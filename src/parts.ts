@@ -11,7 +11,8 @@ export interface Prism {
   material: string;
 }
 
-export type Tag = 'Paredes' | 'Paredes frente' | 'Piso' | 'Techo' | 'Aberturas' | 'Muebles';
+export const TAGS = ['Paredes', 'Paredes frente', 'Piso', 'Techo', 'Entrepiso', 'Aberturas', 'Aberturas frente', 'Muebles'] as const;
+export type Tag = (typeof TAGS)[number];
 
 /** Un grupo de SketchUp con nombre y etiqueta. */
 export interface Part {
@@ -31,6 +32,11 @@ export const WALL_THICKNESS = 0.15;
 
 const FURNITURE_NAMES: Record<Furniture['kind'], string> = {
   cama: 'Cama', ropero: 'Ropero', mesa: 'Mesa', silla: 'Silla', mueble: 'Mueble', hoja: 'Hoja de puerta',
+  banqueta: 'Banqueta', heladera: 'Heladera', termotanque: 'Termotanque', auto: 'Auto', entrepiso: 'Entrepiso',
+  banera: 'Bañera', inodoro: 'Inodoro', bidet: 'Bidet', vanitory: 'Vanitory',
+};
+const OPENING_NAMES: Record<Opening['kind'], string> = {
+  puerta: 'Puerta', porton: 'Portón', ventana: 'Ventana', hueco: 'Vano', espejo: 'Espejo',
 };
 
 export function buildParts(room: Room): { parts: Part[]; materials: Record<string, Material> } {
@@ -41,18 +47,19 @@ export function buildParts(room: Room): { parts: Part[]; materials: Record<strin
     Marco: { color: [0.35, 0.24, 0.16], opacity: 1 },
     Vidrio: { color: [0.75, 0.84, 0.88], opacity: 0.5 },
     Herrajes: { color: [0.2, 0.2, 0.21], opacity: 1 },
+    'Vidrio oscuro': { color: [0.16, 0.19, 0.22], opacity: 1 },
     'Ropa de cama': { color: [0.93, 0.9, 0.86], opacity: 1 },
   };
   const parts: Part[] = [];
   const { outline } = room;
+  // Se ocultan al abrir las dos paredes que miran a la cámara, como en una vista en corte.
+  const isFront = ([x, y]: Point) => x + y < 0;
 
   outline.forEach((_, wall) => {
     const openings = room.openings.filter((o) => o.wall === wall && o.kind !== 'espejo');
     const { outward } = wallFrame(outline, wall);
-    // Se ocultan al abrir las dos que miran a la cámara, como en una vista en corte.
-    const front = outward[0] + outward[1] < 0;
     parts.push({
-      name: `Pared ${wall + 1}`, tag: front ? 'Paredes frente' : 'Paredes', outward: [...outward, 0],
+      name: `Pared ${wall + 1}`, tag: isFront(outward) ? 'Paredes frente' : 'Paredes', outward: [...outward, 0],
       prisms: [buildWall(room, wall, openings)],
     });
   });
@@ -62,20 +69,28 @@ export function buildParts(room: Room): { parts: Part[]; materials: Record<strin
   parts.push({ name: 'Techo', tag: 'Techo', outward: [0, 0, 1], prisms: [{ loop: roof, holes: [], extrude: [0, 0, 0.12], material: 'Techo' }] });
 
   room.openings.forEach((opening, k) => {
-    const prisms = buildOpening(room, opening);
-    if (prisms.length) {
-      parts.push({ name: `${opening.kind[0].toUpperCase()}${opening.kind.slice(1)} ${k + 1}`, tag: 'Aberturas', prisms, source: `opening-${k}` });
-    }
+    const name = `${OPENING_NAMES[opening.kind]} ${k + 1}`;
+    if (opening.leaf) materials[name] = { color: opening.leaf, opacity: 1 };
+    const prisms = buildOpening(room, opening, name);
+    const { outward } = wallFrame(outline, opening.wall);
+    if (prisms.length) parts.push({ name, tag: isFront(outward) ? 'Aberturas frente' : 'Aberturas', outward: [...outward, 0], prisms, source: `opening-${k}` });
   });
   room.furniture.forEach((item, k) => {
     const material = `${FURNITURE_NAMES[item.kind]} ${k + 1}`;
-    materials[material] = { color: item.color, opacity: 1 };
+    materials[material] = { color: finish(item), opacity: 1 };
     parts.push({
-      name: material, tag: item.kind === 'hoja' ? 'Aberturas' : 'Muebles', source: `furniture-${k}`,
+      name: material, tag: item.kind === 'hoja' ? 'Aberturas' : item.kind === 'entrepiso' ? 'Entrepiso' : 'Muebles', source: `furniture-${k}`,
       prisms: buildFurniture(room, item, material),
     });
   });
   return { parts, materials };
+}
+
+/** La loza y los artefactos blancos salen grises por la sombra: se dibujan blancos. */
+function finish({ kind, color }: Furniture): Rgb {
+  if (['banera', 'inodoro', 'bidet', 'vanitory'].includes(kind)) return [0.95, 0.95, 0.94];
+  const pale = Math.max(...color) - Math.min(...color) < 0.15 && Math.max(...color) > 0.5;
+  return pale && ['heladera', 'termotanque', 'auto'].includes(kind) ? [0.92, 0.92, 0.91] : color;
 }
 
 const isConvex = (outline: Point[], k: number) => {
@@ -123,10 +138,39 @@ const boxes = (origin: Point, across: Point, forward: Point): Box => (u0, u1, v0
   return { loop: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], holes: [], extrude: [0, 0, z1 - z0], material };
 };
 
-function buildOpening(room: Room, { kind, wall, from, to, bottom, top }: Opening): Prism[] {
-  if (kind !== 'ventana' && kind !== 'espejo') return [];
+function buildOpening(room: Room, { kind, wall, from, to, bottom, top, leaf, transom }: Opening, own: string): Prism[] {
+  if (kind === 'hueco') return [];
   const frame = wallFrame(room.outline, wall);
   const box = boxes(frame.at(0), [frame.outward[1] * -1, frame.outward[0]], frame.outward);
+  if (kind === 'puerta' || kind === 'porton') {
+    const w = 0.05;
+    const inner = transom ?? top - w;
+    const prisms = [
+      box(from, from + w, 0, 0.12, 0, top - w, 'Marco'),
+      box(to - w, to, 0, 0.12, 0, top - w, 'Marco'),
+      box(from, to, 0, 0.12, top - w, top, 'Marco'),
+    ];
+    if (transom) {
+      const panes = Math.max(1, Math.round((to - from) / 0.8));
+      const share = (to - from - 2 * w) / panes;
+      prisms.push(box(from + w, to - w, 0.02, 0.1, transom, transom + w, 'Marco'));
+      for (let k = 0; k < panes; k++) {
+        const u = from + w + k * share;
+        prisms.push(box(u, u + share - (k < panes - 1 ? 0.04 : 0), 0.05, 0.06, transom + w, top - w, 'Vidrio'));
+        if (k < panes - 1) prisms.push(box(u + share - 0.04, u + share, 0.03, 0.09, transom + w, top - w, 'Marco'));
+      }
+    }
+    if (!leaf) return prisms;
+    const leaves = kind === 'puerta' ? 1 : Math.max(2, Math.round((to - from) / 1.2));
+    const share = (to - from - 2 * w) / leaves;
+    for (let k = 0; k < leaves; k++) {
+      const u = from + w + k * share;
+      prisms.push(box(u + 0.004, u + share - 0.004, 0.03, 0.07, 0.01, inner - 0.004, own));
+      const handle = k % 2 ? u + 0.05 : u + share - 0.09;
+      prisms.push(box(handle, handle + 0.04, -0.01, 0.03, 0.98, kind === 'puerta' ? 1.02 : 1.2, 'Herrajes'));
+    }
+    return prisms;
+  }
   const [near, far, glass] = kind === 'ventana' ? [0.04, 0.1, 0.07] : [-0.03, 0, -0.03];
   const w = 0.05;
   return [
@@ -138,7 +182,7 @@ function buildOpening(room: Room, { kind, wall, from, to, bottom, top }: Opening
   ];
 }
 
-function buildFurniture(room: Room, { kind, min, max, top, color: _, bottom }: Furniture, own: string): Prism[] {
+function buildFurniture(room: Room, { kind, min, max, top, color: _, bottom, front }: Furniture, own: string): Prism[] {
   const size: Point = [max[0] - min[0], max[1] - min[1]];
   // El respaldo va contra la pared más cercana; en una cama, contra la de uno de los lados cortos.
   const directions: Point[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -153,7 +197,7 @@ function buildFurniture(room: Room, { kind, min, max, top, color: _, bottom }: F
       return faces && u > -0.1 && u < frame.length + 0.1 ? Math.abs(out) : Infinity;
     }));
   };
-  const back = allowed.reduce((best, d) => (gap(d) < gap(best) ? d : best));
+  const back: Point = front ? [-front[0], -front[1]] : allowed.reduce((best, d) => (gap(d) < gap(best) ? d : best));
   const forward: Point = [-back[0], -back[1]];
   const across: Point = [-back[1], back[0]];
   const width = back[0] ? size[1] : size[0];
@@ -163,6 +207,21 @@ function buildFurniture(room: Room, { kind, min, max, top, color: _, bottom }: F
     center[1] + (back[1] * depth) / 2 - (across[1] * width) / 2,
   ];
   const box = boxes(origin, across, forward);
+  /** Forma cualquiera vista en planta, por ejemplo un óvalo o un borde con hueco. */
+  const plan = (loop: Point[], holes: Point[][], z0: number, z1: number, material: string): Prism => {
+    const at = ([u, v]: Point): Vec => [origin[0] + across[0] * u + forward[0] * v, origin[1] + across[1] * u + forward[1] * v, z0];
+    return { loop: loop.map(at), holes: holes.map((hole) => hole.map(at)), extrude: [0, 0, z1 - z0], material };
+  };
+  const oval = (u: number, v: number, ru: number, rv: number): Point[] => Array.from({ length: 16 }, (__, k) => {
+    const angle = (k * Math.PI) / 8;
+    return [u + ru * Math.cos(angle), v + rv * Math.sin(angle)];
+  });
+  const rectangle = (u0: number, u1: number, v0: number, v1: number): Point[] => [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+  /** Perfil visto de costado (distancia desde atrás y altura) que se extiende a lo ancho entre u0 y u1. */
+  const side = (profile: Point[], u0: number, u1: number, material: string): Prism => ({
+    loop: profile.map(([v, z]): Vec => [origin[0] + across[0] * u0 + forward[0] * v, origin[1] + across[1] * u0 + forward[1] * v, z]),
+    holes: [], extrude: [across[0] * (u1 - u0), across[1] * (u1 - u0), 0], material,
+  });
   const legs = (height: number, leg: number) => [0.02, width - 0.02 - leg].flatMap((u) => [0.02, depth - 0.02 - leg]
     .map((v) => box(u, u + leg, v, v + leg, 0, height, own)));
 
@@ -196,6 +255,90 @@ function buildFurniture(room: Room, { kind, min, max, top, color: _, bottom }: F
     case 'silla': {
       const seat = Math.min(top, 0.47);
       return [box(0, width, 0, depth, seat - 0.04, seat, own), box(0, width, 0, 0.04, seat, Math.max(top, 0.88), own), ...legs(seat - 0.04, 0.04)];
+    }
+    case 'banqueta':
+      return [box(0, width, 0, depth, top - 0.05, top, own), ...legs(top - 0.05, 0.04)];
+    case 'entrepiso': {
+      // Las vigas cruzan el lado más corto.
+      const [span, run] = width < depth ? [width, depth] : [depth, width];
+      const beams = Math.max(2, Math.round(run / 0.7) + 1);
+      return [
+        box(0, width, 0, depth, top - 0.03, top, own),
+        ...Array.from({ length: beams }, (__, k) => {
+          const start = (k * (run - 0.08)) / (beams - 1);
+          return width < depth ? box(0, span, start, start + 0.08, bottom, top - 0.03, own) : box(start, start + 0.08, 0, span, bottom, top - 0.03, own);
+        }),
+      ];
+    }
+    case 'heladera': {
+      const split = top * 0.68;
+      return [
+        box(0, width, 0, depth - 0.06, 0.03, top, own),
+        box(0, width, depth - 0.055, depth, 0.05, split - 0.005, own),
+        box(0, width, depth - 0.055, depth, split + 0.005, top, own),
+        box(0.04, 0.06, depth, depth + 0.03, split - 0.4, split - 0.05, 'Herrajes'),
+        box(0.04, 0.06, depth, depth + 0.03, split + 0.05, Math.min(split + 0.3, top - 0.05), 'Herrajes'),
+      ];
+    }
+    case 'termotanque': {
+      const radius = Math.min(width, depth) / 2;
+      return [
+        plan(oval(width / 2, radius, radius, radius), [], bottom, top, own),
+        plan(oval(width / 2, radius, 0.05, 0.05), [], top, top + 0.25, 'Herrajes'),
+      ];
+    }
+    case 'banera':
+      return [
+        box(0, width, 0, depth, 0, 0.12, own),
+        plan(rectangle(0, width, 0, depth), [oval(width / 2, depth / 2, width / 2 - 0.08, depth / 2 - 0.07)], 0.12, top, own),
+      ];
+    case 'inodoro': {
+      const seat = Math.min(0.42, top);
+      const tank = top > 0.6 ? Math.min(0.2, depth * 0.35) : 0;
+      const bowl = depth - tank;
+      const half = Math.min(width / 2, 0.2);
+      return [
+        ...(tank ? [box(width / 2 - Math.min(width / 2, 0.2), width / 2 + Math.min(width / 2, 0.2), 0, tank, seat - 0.05, top, own)] : []),
+        plan(oval(width / 2, tank + bowl * 0.45, half * 0.65, bowl * 0.4), [], 0, seat - 0.12, own),
+        plan(oval(width / 2, tank + bowl / 2, half, bowl / 2), [], seat - 0.12, seat - 0.02, own),
+        plan(oval(width / 2, tank + bowl / 2, half + 0.005, bowl / 2 + 0.005), [], seat - 0.02, seat, own),
+      ];
+    }
+    case 'bidet': {
+      const height = Math.max(top, 0.36);
+      return [
+        plan(oval(width / 2, depth * 0.45, width * 0.32, depth * 0.4), [], 0, height - 0.12, own),
+        box(0, width, 0, depth, height - 0.12, height - 0.08, own),
+        plan(rectangle(0, width, 0, depth), [oval(width / 2, depth * 0.55, width * 0.38, depth * 0.36)], height - 0.08, height, own),
+        box(width / 2 - 0.015, width / 2 + 0.015, 0.04, 0.12, height, height + 0.08, 'Herrajes'),
+      ];
+    }
+    case 'vanitory': {
+      const doors = Math.max(2, Math.round(width / 0.4));
+      const share = width / doors;
+      return [
+        box(0.02, width - 0.02, 0, depth - 0.05, 0.06, top - 0.12, own),
+        ...Array.from({ length: doors }, (__, k) => box(0.02 + k * (share - 0.04 / doors) + 0.005, 0.02 + (k + 1) * (share - 0.04 / doors) - 0.005, depth - 0.05, depth - 0.03, 0.1, top - 0.14, own)),
+        box(0, width, 0, depth, top - 0.12, top - 0.1, own),
+        plan(rectangle(0, width, 0, depth), [oval(width / 2, depth * 0.56, width * 0.36, depth * 0.33)], top - 0.1, top, own),
+        box(width / 2 - 0.015, width / 2 + 0.015, 0.04, 0.16, top, top + 0.14, 'Herrajes'),
+      ];
+    }
+    case 'auto': {
+      const profile = (points: Point[]) => points.map(([v, z]): Point => [v * depth, z * top]);
+      const wheel = 0.29;
+      const circle = (v: number): Point[] => oval(v * depth, wheel, wheel, wheel);
+      /** Vidrio inclinado: una lámina sobre el tramo del perfil entre dos puntos. */
+      const pane = ([a, b]: Point[], lift: Point): Prism => ({
+        ...side([a, b, [b[0] + lift[0], b[1] + lift[1]], [a[0] + lift[0], a[1] + lift[1]]], width * 0.12, width * 0.88, 'Vidrio oscuro'),
+      });
+      return [
+        side(profile([[0, 0.17], [0, 0.6], [0.07, 0.96], [0.15, 1], [0.5, 1], [0.71, 0.68], [0.96, 0.57], [1, 0.45], [1, 0.17]]), 0.02, width - 0.02, own),
+        pane(profile([[0.53, 0.955], [0.69, 0.71]]), [0.008, 0.012]),
+        pane(profile([[0.009, 0.645], [0.062, 0.92]]), [-0.012, 0.004]),
+        ...[[0.01, 0.02], [width - 0.02, width - 0.01]].map(([u0, u1]) => side(profile([[0.1, 0.68], [0.14, 0.92], [0.49, 0.92], [0.63, 0.7]]), u0, u1, 'Vidrio oscuro')),
+        ...[0.17, 0.82].flatMap((v) => [side(circle(v), 0, 0.2, 'Herrajes'), side(circle(v), width - 0.2, width, 'Herrajes')]),
+      ];
     }
     case 'hoja': {
       const handle: Prism[] = [];

@@ -260,12 +260,14 @@ function selectView(view: View) {
   $('export').textContent = isPiece() ? 'Descargar STL para imprimir' : mesh ? 'Descargar malla (.dae)' : 'Descargar para SketchUp';
 }
 
-/** Los ajustes que cambian lo que se reconoce; si son otros, las correcciones guardadas ya no valen. */
-const roomKey = ({ scale, upAxis }: Options) => `${scale}|${upAxis}`;
+/** Versión del reconocimiento y ajustes que lo cambian: si son otros, las correcciones guardadas ya no valen. */
+const roomKey = ({ scale, upAxis }: Options) => `2|${scale}|${upAxis}`;
 
-const OPENING_LABELS: Record<OpeningKind, string> = { puerta: 'Puerta', ventana: 'Ventana', espejo: 'Espejo', hueco: 'Vano' };
+const OPENING_LABELS: Record<OpeningKind, string> = { puerta: 'Puerta', porton: 'Portón', ventana: 'Ventana', espejo: 'Espejo', hueco: 'Vano' };
 const FURNITURE_LABELS: Record<Exclude<FurnitureKind, 'hoja'>, string> = {
-  cama: 'Cama', ropero: 'Ropero', mesa: 'Mesa', silla: 'Silla', mueble: 'Otro (caja)',
+  mueble: 'Mueble (caja)', cama: 'Cama', ropero: 'Ropero', mesa: 'Mesa', silla: 'Silla', banqueta: 'Banqueta',
+  banera: 'Bañera', inodoro: 'Inodoro', bidet: 'Bidet', vanitory: 'Vanitory',
+  heladera: 'Heladera', termotanque: 'Termotanque', auto: 'Auto', entrepiso: 'Entrepiso',
 };
 
 /** Lista de lo reconocido, para corregir el tipo o quitar lo que sobra. */

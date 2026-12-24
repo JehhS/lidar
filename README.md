@@ -52,4 +52,12 @@ calcula en el navegador, sin servidor ni servicios de IA.
 - `src/parts.ts` los convierte en cuerpos cerrados con nombre y etiqueta; `src/plan.ts` los dibuja y
   `src/skp.ts` los escribe con [OpenSKP](https://github.com/iamahsanmehmood/openskp) (formato 2021 o posterior).
 
+Las pistas que usa, además de la forma:
+
+- **Puerta o portón cerrados:** cambian de color respecto de la pared y llegan al piso. Una puerta cerrada del
+  mismo color que la pared no se distingue; conviene escanearla abierta.
+- **Espejo:** lo que se ve detrás repite la habitación, dada vuelta.
+- **Entrepiso:** de un lado no hay pared a la altura de una persona y el piso sigue.
+- **Baño:** una bañera de pared a pared, o un espejo en un ambiente chico, habilita inodoro, bidet y vanitory.
+
 Límites: una habitación por escaneo, paredes en ángulo recto, un solo plano de techo y espesor de pared supuesto (15 cm).
