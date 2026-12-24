@@ -9,6 +9,9 @@ import { ScanError, type Mesh } from './mesh';
 /** Lado máximo al leer texturas: Safari en iPhone no admite canvas mucho más grandes. */
 const MAX_TEXTURE = 2048;
 
+/** Lado máximo de las fotos que se muestran en un teléfono: una de 8192 ocupa más de 300 MB de video. */
+const MAX_PHONE_TEXTURE = 4096;
+
 export async function loadScan(file: Blob, filename: string): Promise<THREE.Object3D> {
   const extension = filename.split('.').pop()!.toLowerCase();
   if (['dae', 'skp'].includes(extension)) {
@@ -44,7 +47,27 @@ async function parse(file: Blob, extension: string): Promise<THREE.Object3D> {
     geometry.computeVertexNormals();
     return new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: geometry.hasAttribute('color') }));
   }
-  return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(data, '')).scene;
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(data, '');
+  if (matchMedia('(pointer: coarse)').matches) shrinkTextures(scene);
+  return scene;
+}
+
+function shrinkTextures(object: THREE.Object3D) {
+  object.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    for (const { map } of [child.material].flat()) {
+      const image = map?.image;
+      const ratio = image ? MAX_PHONE_TEXTURE / Math.max(image.width, image.height) : 1;
+      if (ratio >= 1) continue;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(image.width * ratio);
+      canvas.height = Math.round(image.height * ratio);
+      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+      image.close?.();
+      map.image = canvas;
+      map.needsUpdate = true;
+    }
+  });
 }
 
 /** Junta todas las mallas del objeto en una, con el color de la textura fijado en cada vértice. */

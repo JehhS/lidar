@@ -68,6 +68,8 @@ interface Session {
   /** Ausente en el ejemplo, que no se guarda. */
   stored?: StoredScan;
   model?: THREE.Object3D;
+  /** Caras del modelo procesado. */
+  faces?: number;
   /** Solo piezas: lleva puntos del modelo de vuelta a coordenadas del archivo. */
   toFile?: THREE.Matrix4;
 }
@@ -118,7 +120,8 @@ async function openScan(name: string, mode: Mode, load: () => Promise<THREE.Obje
     input('see-through').checked = mode === 'room';
     viewer.setSeeThrough(mode === 'room');
     writeOptions(session.options);
-    selectView('model');
+    selectView(mode === 'room' ? 'original' : 'model');
+    if (mode === 'room') showCurrent();
     await update(true);
   } catch (error) {
     setBusy(null);
@@ -152,7 +155,8 @@ async function update(reframe = false) {
           continue;
         }
         const { size } = bounds(mesh.positions);
-        $('faces').textContent = `${number(faceCount(mesh))} de ${number(current.originalFaces)}`;
+        current.faces = faceCount(mesh);
+        describeFaces();
         $('size').textContent = solid
           ? `${size.map((v) => number(v, 1)).join(' × ')} mm`
           : `${size.map((v) => number(v, 2)).join(' × ')} m`;
@@ -219,10 +223,34 @@ const currentView = () => document.querySelector<HTMLInputElement>('input[name=v
 function selectView(view: 'model' | 'original') {
   document.querySelector<HTMLInputElement>(`input[name=view][value=${view}]`)!.checked = true;
   for (const id of ['measure', 'pick-base']) {
-    input(id).disabled = view === 'original';
     input(id).checked = false;
   }
   togglePicking();
+  describeFaces();
+}
+
+function describeFaces() {
+  if (!session) return;
+  const total = number(session.originalFaces);
+  $('faces').textContent = currentView() === 'original' ? total : `${number(session.faces ?? 0)} de ${total}`;
+}
+
+/** Muestra la vista elegida, encuadrada. */
+function showCurrent() {
+  if (!session) return;
+  if (currentView() === 'original') {
+    session.original.rotation.x = session.options.upAxis === 'Y' ? Math.PI / 2 : 0;
+    viewer!.show(session.original, true, 0);
+  } else if (session.model) {
+    viewer!.show(session.model, true, isPiece() ? 10 : 1);
+  }
+}
+
+function setFullScreen(enabled: boolean) {
+  document.body.classList.toggle('full', enabled);
+  $('full').setAttribute('aria-pressed', String(enabled));
+  $('full-label').textContent = enabled ? 'Salir' : 'Pantalla completa';
+  viewer?.fit();
 }
 
 function togglePicking() {
@@ -258,6 +286,7 @@ function describeOptions() {
 
 function changeOptions(changes: Partial<Options> = {}, reframe = false) {
   if (!session) return;
+  const previousAxis = session.options.upAxis;
   session.options = {
     ...session.options,
     baseCut: Number(input('base-cut').value),
@@ -272,6 +301,12 @@ function changeOptions(changes: Partial<Options> = {}, reframe = false) {
   if (session.stored) {
     session.stored = { ...session.stored, options: session.options };
     void remember(session.stored);
+  }
+  if (currentView() === 'original' && previousAxis !== session.options.upAxis) {
+    showCurrent();
+  } else if (currentView() === 'original') {
+    selectView('model'); // el escaneo completo no cambia con los ajustes
+    reframe = true;
   }
   void update(reframe);
 }
@@ -362,6 +397,7 @@ $('back').addEventListener('click', () => {
   document.body.dataset.view = 'home';
   void showLibrary();
 });
+$('full').addEventListener('click', () => setFullScreen(!document.body.classList.contains('full')));
 $('close-error').addEventListener('click', () => ($('error').hidden = true));
 $('export').addEventListener('click', exportModel);
 
@@ -373,17 +409,17 @@ for (const radio of document.querySelectorAll<HTMLInputElement>('input[name=view
   radio.addEventListener('change', () => {
     if (!session) return;
     selectView(radio.value as 'model' | 'original');
-    if (radio.value === 'original') {
-      session.original.rotation.x = session.options.upAxis === 'Y' ? Math.PI / 2 : 0;
-      viewer!.show(session.original, true, isPiece() ? 0.01 : 1);
-    } else if (session.model) {
-      viewer!.show(session.model, true, isPiece() ? 10 : 1);
-    }
+    showCurrent();
   });
 }
 input('see-through').addEventListener('change', () => viewer?.setSeeThrough(input('see-through').checked));
 for (const [id, other] of [['measure', 'pick-base'], ['pick-base', 'measure']]) {
   input(id).addEventListener('change', () => {
+    if (input(id).checked && currentView() === 'original') {
+      selectView('model'); // se mide sobre el modelo que se descarga
+      showCurrent();
+      input(id).checked = true;
+    }
     if (input(id).checked) input(other).checked = false;
     togglePicking();
   });

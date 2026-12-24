@@ -17,6 +17,8 @@ export class Viewer {
   private pickCount = 0;
   private seeThrough = true;
   private pending = false;
+  private readonly center = new THREE.Vector3();
+  private radius = 1;
 
   constructor(private readonly container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -34,35 +36,53 @@ export class Viewer {
     this.listenForTaps();
   }
 
-  /** @param cell lado de cada cuadro de la grilla, en unidades del objeto */
+  /**
+   * @param cell lado de cada cuadro de la grilla, en unidades del objeto; 0 muestra el escaneo solo, sin
+   * grilla ni ejes, y lo encuadra sin contar los pedazos sueltos
+   */
   show(object: THREE.Object3D, reframe: boolean, cell: number) {
     if (this.content) this.scene.remove(this.content);
     this.content = object;
     this.scene.add(object);
     this.applySides();
     this.clearPoints();
-    const box = new THREE.Box3().setFromObject(object);
+    const box = cell ? new THREE.Box3().setFromObject(object) : mainBox(object);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
     const extent = Math.max(size.x, size.y, size.z, cell / 100);
 
     this.helpers.clear();
-    const divisions = Math.ceil((extent * 2) / cell);
-    const grid = new THREE.GridHelper(divisions * cell, Math.min(divisions, 100), '#b4bab6', '#d3d8d5');
-    grid.rotation.x = Math.PI / 2;
-    grid.position.set(Math.round(center.x / cell) * cell, Math.round(center.y / cell) * cell, box.min.z - extent / 500);
-    const axes = new THREE.AxesHelper(extent);
-    axes.position.set(box.min.x, box.min.y, box.min.z);
-    this.helpers.add(grid, axes);
+    if (cell) {
+      const divisions = Math.ceil((extent * 2) / cell);
+      const grid = new THREE.GridHelper(divisions * cell, Math.min(divisions, 100), '#b4bab6', '#d3d8d5');
+      grid.rotation.x = Math.PI / 2;
+      grid.position.set(Math.round(center.x / cell) * cell, Math.round(center.y / cell) * cell, box.min.z - extent / 500);
+      const axes = new THREE.AxesHelper(extent);
+      axes.position.set(box.min.x, box.min.y, box.min.z);
+      this.helpers.add(grid, axes);
+    }
 
     if (reframe) {
       this.camera.near = extent / 200;
       this.camera.far = extent * 50;
-      this.camera.position.copy(center).add(new THREE.Vector3(-0.75, -1.1, 0.95).multiplyScalar(extent));
+      this.center.copy(center);
+      this.radius = size.length() / 2;
       this.controls.target.copy(center);
-      this.controls.update();
-      this.resize();
+      this.camera.position.copy(center).add(new THREE.Vector3(-0.75, -1.1, 0.95));
+      this.fit();
     }
+    this.render();
+  }
+
+  /** Aleja o acerca la cámara, sin girarla, hasta que el modelo entre completo en la pantalla. */
+  fit() {
+    this.resize();
+    const vertical = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const half = Math.atan(vertical * Math.min(1, this.camera.aspect));
+    const direction = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.controls.target.copy(this.center);
+    this.camera.position.copy(this.center).addScaledVector(direction, (this.radius * 0.9) / Math.sin(half));
+    this.controls.update();
     this.render();
   }
 
@@ -160,4 +180,23 @@ export class Viewer {
       this.renderer.render(this.scene, this.camera);
     });
   }
+}
+
+/** Caja que contiene la parte principal: descarta en cada eje el 3 % de los vértices de cada extremo. */
+function mainBox(object: THREE.Object3D) {
+  object.updateMatrixWorld(true);
+  const axes: number[][] = [[], [], []];
+  const point = new THREE.Vector3();
+  object.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) return;
+    const { position } = child.geometry.attributes;
+    const step = Math.ceil(position.count / 20_000);
+    for (let i = 0; i < position.count; i += step) {
+      point.fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld);
+      point.toArray().forEach((value, axis) => axes[axis].push(value));
+    }
+  });
+  for (const values of axes) values.sort((a, b) => a - b);
+  const at = (fraction: number) => axes.map((values) => values[Math.floor((values.length - 1) * fraction)]);
+  return new THREE.Box3(new THREE.Vector3(...at(0.03)), new THREE.Vector3(...at(0.97)));
 }

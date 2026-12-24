@@ -46,7 +46,7 @@
         <li><strong>Escaneá como malla.</strong> En Scaniverse u otra app con LiDAR elegí el modo Mesh, no Splat. Hacé una habitación por vez.</li>
         <li><strong>Movete despacio.</strong> Recorré el perímetro apuntando hacia adentro. Pasá por pisos, esquinas y encuentros con el techo, y terminá donde empezaste.</li>
         <li><strong>Medí una pared</strong> con cinta métrica. Te sirve para corregir la escala acá.</li>
-        <li><strong>Exportá como GLB</strong> y pasalo a la computadora por iCloud Drive, Google Drive o mail.</li>
+        <li><strong>Exportá como GLB</strong>, guardalo en Archivos y abrilo acá desde el iPhone para verlo completo.</li>
       </ol>
     </section>
 
@@ -64,7 +64,10 @@
   </main>
 
   <main id="workspace">
-    <div id="canvas"></div>
+    <div class="stage">
+      <div id="canvas"></div>
+      <button id="full" class="button small" type="button" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg><span id="full-label">Pantalla completa</span></button>
+    </div>
     <aside>
       <header>
         <button id="back" class="button small" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>Escaneos</button>
@@ -80,8 +83,8 @@
 
       <fieldset class="segmented">
         <legend class="visually-hidden">Qué ver</legend>
+        <label><input type="radio" name="view" value="original"><span>Completo</span></label>
         <label><input type="radio" name="view" value="model" checked><span id="model-label">Para SketchUp</span></label>
-        <label><input type="radio" name="view" value="original"><span>Original</span></label>
       </fieldset>
 
       <section>
