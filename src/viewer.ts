@@ -1,0 +1,160 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/** Visor con los ejes de SketchUp: Z arriba, X rojo, Y verde, Z azul. Dibuja solo cuando algo cambia. */
+export class Viewer {
+  /** Avisa la distancia medida en metros, o null si la medición está incompleta. */
+  onMeasure: (distance: number | null) => void = () => {};
+
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(50, 1, 0.05, 500);
+  private readonly controls: OrbitControls;
+  private readonly helpers = new THREE.Group();
+  private readonly marks = new THREE.Group();
+  private content: THREE.Object3D | null = null;
+  private points: THREE.Vector3[] = [];
+  private measuring = false;
+  private seeThrough = true;
+  private pending = false;
+
+  constructor(private readonly container: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    container.append(this.renderer.domElement);
+    this.scene.background = new THREE.Color('#e9ecea');
+    this.scene.add(new THREE.HemisphereLight('#ffffff', '#b9b4aa', 2.4), this.helpers, this.marks);
+    const sun = new THREE.DirectionalLight('#ffffff', 1.2);
+    sun.position.set(-3, -5, 8);
+    this.scene.add(sun);
+    this.camera.up.set(0, 0, 1);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.addEventListener('change', () => this.render());
+    new ResizeObserver(() => this.resize()).observe(container);
+    this.listenForTaps();
+  }
+
+  show(object: THREE.Object3D, reframe: boolean) {
+    if (this.content) this.scene.remove(this.content);
+    this.content = object;
+    this.scene.add(object);
+    this.applySides();
+    this.clearMeasure();
+    const box = new THREE.Box3().setFromObject(object);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const extent = Math.max(size.x, size.y, size.z, 0.01);
+
+    this.helpers.clear();
+    const grid = new THREE.GridHelper(Math.ceil(extent * 2), Math.min(Math.ceil(extent * 2), 100), '#b4bab6', '#d3d8d5');
+    grid.rotation.x = Math.PI / 2;
+    grid.position.set(Math.round(center.x), Math.round(center.y), box.min.z - 0.01);
+    const axes = new THREE.AxesHelper(extent);
+    axes.position.set(box.min.x, box.min.y, box.min.z);
+    this.helpers.add(grid, axes);
+
+    if (reframe) {
+      this.camera.near = extent / 200;
+      this.camera.far = extent * 50;
+      this.camera.position.copy(center).add(new THREE.Vector3(-0.75, -1.1, 0.95).multiplyScalar(extent));
+      this.controls.target.copy(center);
+      this.controls.update();
+      this.resize();
+    }
+    this.render();
+  }
+
+  /** Oculta las caras vistas de atrás, para mirar adentro de la habitación desde afuera. */
+  setSeeThrough(enabled: boolean) {
+    this.seeThrough = enabled;
+    this.applySides();
+    this.render();
+  }
+
+  setMeasuring(enabled: boolean) {
+    this.measuring = enabled;
+    this.renderer.domElement.style.cursor = enabled ? 'crosshair' : '';
+    this.clearMeasure();
+  }
+
+  private applySides() {
+    this.content?.traverse((child) => {
+      if (!(child instanceof THREE.Mesh)) return;
+      for (const material of [child.material].flat()) {
+        material.side = this.seeThrough ? THREE.FrontSide : THREE.DoubleSide;
+        material.needsUpdate = true;
+      }
+    });
+  }
+
+  private clearMeasure() {
+    this.points = [];
+    this.marks.clear();
+    this.onMeasure(null);
+    this.render();
+  }
+
+  /** Distingue un toque de un arrastre para girar la cámara. */
+  private listenForTaps() {
+    const canvas = this.renderer.domElement;
+    let start: PointerEvent | null = null;
+    canvas.addEventListener('pointerdown', (event) => (start = event.isPrimary ? event : null));
+    canvas.addEventListener('pointerup', (event) => {
+      if (this.measuring && start && Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 6) {
+        this.addPoint(event);
+      }
+      start = null;
+    });
+  }
+
+  private addPoint(event: PointerEvent) {
+    if (!this.content) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      1 - ((event.clientY - rect.top) / rect.height) * 2,
+    );
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(pointer, this.camera);
+    const hit = raycaster.intersectObject(this.content, true)[0];
+    if (!hit) return;
+    if (this.points.length === 2) this.clearMeasure();
+    this.points.push(hit.point);
+    const radius = this.camera.position.distanceTo(hit.point) * 0.008;
+    const material = new THREE.MeshBasicMaterial({ color: '#d6451b', depthTest: false });
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), material);
+    dot.position.copy(hit.point);
+    dot.renderOrder = 1;
+    this.marks.add(dot);
+    if (this.points.length === 2) {
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(this.points),
+        new THREE.LineBasicMaterial({ color: '#d6451b', depthTest: false }),
+      );
+      line.renderOrder = 1;
+      this.marks.add(line);
+      this.onMeasure(this.points[0].distanceTo(this.points[1]));
+    }
+    this.render();
+  }
+
+  private resize() {
+    const { clientWidth: width, clientHeight: height } = this.container;
+    if (!width || !height) return;
+    this.renderer.setSize(width, height);
+    this.camera.aspect = width / height;
+    // En pantallas verticales se amplía el campo para que el modelo entre a lo ancho.
+    this.camera.fov = width < height ? 75 : 50;
+    this.camera.updateProjectionMatrix();
+    this.render();
+  }
+
+  private render() {
+    if (this.pending) return;
+    this.pending = true;
+    requestAnimationFrame(() => {
+      this.pending = false;
+      this.renderer.render(this.scene, this.camera);
+    });
+  }
+}
