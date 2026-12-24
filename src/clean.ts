@@ -1,4 +1,4 @@
-import { faceCount, type Mesh } from './mesh';
+import { faceCount, scaledNormal, type Mesh } from './mesh';
 
 /** Tolerancia de soldadura: 0,1 mm. Une vértices duplicados en las costuras de textura. */
 const WELD = 1e-4;
@@ -47,7 +47,13 @@ export function weld(mesh: Mesh): Mesh {
   return keepFaces(welded, (f) => t[f * 3] !== t[f * 3 + 1] && t[f * 3 + 1] !== t[f * 3 + 2] && t[f * 3] !== t[f * 3 + 2]);
 }
 
-/** Quita piezas sueltas cuya caja envolvente tenga una diagonal menor a la indicada. */
+/** Una parte alejada de la principal se conserva solo si tiene al menos esta fracción de su superficie. */
+const DISTANT_AREA = 0.1;
+
+/**
+ * Quita piezas sueltas cuya caja envolvente tenga una diagonal menor a la indicada, y las que estén a
+ * más de esa distancia de la parte principal (reflejos, cosas vistas por una puerta) si son menores.
+ */
 export function removeFragments(mesh: Mesh, minDiagonal: number): Mesh {
   const { positions: p, triangles: t } = mesh;
   const parent = new Uint32Array(p.length / 3).map((_, i) => i);
@@ -72,10 +78,22 @@ export function removeFragments(mesh: Mesh, minDiagonal: number): Mesh {
       box[axis + 3] = Math.max(box[axis + 3], p[v * 3 + axis]);
     }
   }
-  return keepFaces(mesh, (f) => {
-    const box = boxes.get(root(t[f * 3]))!;
-    return Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) >= minDiagonal;
-  });
+  const areas = new Map<number, number>();
+  for (let f = 0; f < faceCount(mesh); f++) {
+    const key = root(t[f * 3]);
+    areas.set(key, (areas.get(key) ?? 0) + Math.hypot(...scaledNormal(mesh, f)));
+  }
+  let main = -1;
+  for (const [key, area] of areas) if (main < 0 || area > areas.get(main)!) main = key;
+  const mainBox = boxes.get(main);
+  const kept = new Set<number>();
+  for (const [key, area] of areas) {
+    const box = boxes.get(key)!;
+    const diagonal = Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]);
+    const gap = Math.hypot(...[0, 1, 2].map((axis) => Math.max(0, box[axis] - mainBox![axis + 3], mainBox![axis] - box[axis + 3])));
+    if (diagonal >= minDiagonal && (gap <= minDiagonal || area >= DISTANT_AREA * areas.get(main)!)) kept.add(key);
+  }
+  return keepFaces(mesh, (f) => kept.has(root(t[f * 3])));
 }
 
 /** Conserva las caras elegidas y compacta los vértices que quedan en uso. */

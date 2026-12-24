@@ -18,7 +18,8 @@ modo Mesh) y acá se importa el GLB, OBJ o PLY. Una app propia necesitaría una 
 
 1. Pasa a Z arriba, aplica la corrección de escala y endereza las paredes con los ejes.
 2. Pone el piso en cero (la altura con más superficie horizontal, no el punto más bajo).
-3. Suelda vértices, corta el techo si se pide y quita pedazos sueltos de menos de 30 cm.
+3. Suelda vértices, corta el techo si se pide y quita pedazos sueltos: los de menos de 30 cm y los chicos
+   que quedaron lejos de la habitación.
 4. Simplifica con meshoptimizer, cuidando esquinas y cambios de color.
 5. Exporta COLLADA con hasta 24 materiales de color. Las texturas no se exportan; para tenerlas,
    SketchUp también puede importar el GLB original.

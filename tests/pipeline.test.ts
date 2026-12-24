@@ -53,6 +53,18 @@ describe('limpieza y alineación', () => {
     expect(welded.colors[3]).toBeCloseTo(0.5);
   });
 
+  it('quita partes chicas alejadas pero conserva los muebles y las habitaciones contiguas', () => {
+    const square = (x: number, side: number) => [x, 0, 0, x + side, 0, 0, x + side, side, 0, x, 0, 0, x + side, side, 0, x, side, 0];
+    const mesh = (...squares: number[][]): Mesh => weld({
+      positions: new Float32Array(squares.flat()),
+      colors: new Float32Array(squares.flat().length),
+      triangles: Uint32Array.from({ length: squares.length * 6 }, (_, i) => i),
+    });
+    expect(faceCount(removeFragments(mesh(square(0, 5), square(7, 1)), 0.3))).toBe(2); // reflejo a 2 m
+    expect(faceCount(removeFragments(mesh(square(0, 5), square(5.1, 1)), 0.3))).toBe(4); // mueble pegado
+    expect(faceCount(removeFragments(mesh(square(0, 5), square(7, 3)), 0.3))).toBe(4); // otra habitación
+  });
+
   it('quita solo las piezas sueltas chicas', () => {
     const room = weld(sampleRoom());
     const isRed = (m: Mesh) => m.colors.some((c, i) => i % 3 === 0 && c > 0.99 && m.colors[i + 1] < 0.01);
